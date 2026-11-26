@@ -1,0 +1,359 @@
+# Static zero-network curated educational reference catalog.
+# Keyed strictly by canonical metric_id or statistical method_id — never by user values.
+# All URLs are checked at load time and in CI against the approved educational domain allowlist.
+
+schema_version: 1
+
+allowed_domains:
+  - medlineplus.gov
+  - nih.gov
+  - ncbi.nlm.nih.gov
+  - pubmed.ncbi.nlm.nih.gov
+  - cdc.gov
+  - nhs.uk
+  - openmd.com
+  - doi.org
+
+metrics:
+  hr.resting:
+    title_en: Resting Heart Rate
+    title_es: Frecuencia Cardiaca en Reposo
+    summary_en: The number of heartbeats per minute measured while the body is at complete rest. Consumer wearables estimate it using optical photoplethysmography (PPG), which can vary with sensor fit, skin temperature, and posture.
+    summary_es: Numero de latidos por minuto medidos en reposo completo. Los dispositivos portatiles lo estiman mediante fotopletismografia optica (PPG), susceptible al ajuste del sensor, temperatura y postura.
+    sources:
+      - title: Pulse & Heart Rate Overview
+        publisher: MedlinePlus
+        url: https://medlineplus.gov/ency/article/003399.htm
+      - title: Checking Your Pulse
+        publisher: NHS
+        url: https://www.nhs.uk/tests-and-treatments/pulse-check/
+
+  hrv.rmssd:
+    title_en: Heart Rate Variability (RMSSD)
+    title_es: Variabilidad de la Frecuencia Cardiaca (RMSSD)
+    summary_en: RMSSD measures beat-to-beat variation in millisecond intervals between successive normal heartbeats. Wearables differ in sampling windows and artifact filtering, making cross-device direct comparisons unreliable.
+    summary_es: RMSSD mide la variacion latido a latido en milisegundos entre intervalos sucesivos. Cada fabricante aplica ventanas y filtros distintos, por lo que comparar dispositivos directamente requiere cautela.
+    sources:
+      - title: Heart Rate Variability — Physiological Overview
+        publisher: NIH / NCBI
+        url: https://pubmed.ncbi.nlm.nih.gov/28970749/
+
+  hrv.sdnn:
+    title_en: Heart Rate Variability (SDNN)
+    title_es: Variabilidad de la Frecuencia Cardiaca (SDNN)
+    summary_en: SDNN is the standard deviation of normal-to-normal interbeat intervals over a recording period, reflecting overall variation across that sample window.
+    summary_es: SDNN es la desviacion estandar de los intervalos normales entre latidos durante una ventana de registro.
+    sources:
+      - title: Heart Rate Variability — Physiological Overview
+        publisher: NIH / NCBI
+        url: https://pubmed.ncbi.nlm.nih.gov/28970749/
+
+  vo2max.est:
+    title_en: Estimated VO2 Max
+    title_es: VO2 Maximo Estimado
+    summary_en: Consumer fitness watches estimate maximal oxygen uptake from submaximal heart-rate and pace equations rather than direct gas-exchange calorimetry; estimates carry wide individual variance.
+    summary_es: Los relojes deportivos estiman el consumo maximo de oxigeno a partir de ritmo y frecuencia cardiaca submaxima en lugar de calorimetria directa.
+    sources:
+      - title: Exercise and Physical Fitness
+        publisher: MedlinePlus
+        url: https://medlineplus.gov/exerciseandphysicalfitness.html
+
+  spo2.night_min:
+    title_en: Blood Oxygen Saturation (SpO2)
+    title_es: Saturacion de Oxigeno en Sangre (SpO2)
+    summary_en: Optical pulse oximetry estimates the percentage of hemoglobin carrying oxygen. Consumer wrist sensors are sensitive to motion, cold extremities, and low perfusion, producing occasional single-reading artifacts.
+    summary_es: La oximetria optica estima el porcentaje de hemoglobina oxigenada. Los sensores de muneca son sensibles al movimiento y a la temperatura periferica.
+    sources:
+      - title: Pulse Oximetry
+        publisher: MedlinePlus
+        url: https://medlineplus.gov/lab-tests/pulse-oximetry/
+
+  bp.systolic:
+    title_en: Systolic Blood Pressure
+    title_es: Presion Arterial Sistolica
+    summary_en: The pressure exerted against arterial walls when the heart contracts, typically reported in mmHg. Cuff size, body position, and prior rest strongly influence readings.
+    summary_es: Presion ejercida sobre las paredes arteriales durante la contraccion cardiaca, medida habitualmente en mmHg.
+    sources:
+      - title: Measuring Blood Pressure
+        publisher: MedlinePlus
+        url: https://medlineplus.gov/howtopreventhighbloodpressure.html
+      - title: About High Blood Pressure
+        publisher: CDC
+        url: https://www.cdc.gov/high-blood-pressure/about/index.html
+
+  bp.diastolic:
+    title_en: Diastolic Blood Pressure
+    title_es: Presion Arterial Diastolica
+    summary_en: The pressure exerted against arterial walls between heartbeats when the heart relaxes, recorded alongside systolic pressure in mmHg.
+    summary_es: Presion arterial registrada entre latidos cuando el corazon se relaja, expresada en mmHg.
+    sources:
+      - title: Measuring Blood Pressure
+        publisher: MedlinePlus
+        url: https://medlineplus.gov/howtopreventhighbloodpressure.html
+
+  sleep.duration_total:
+    title_en: Sleep Duration & Architecture
+    title_es: Duracion y Arquitectura del Sueno
+    summary_en: Consumer devices infer sleep onset and stages from movement (accelerometry) and heart-rate patterns rather than polysomnography (EEG); stage percentages are algorithmic estimates.
+    summary_es: Los dispositivos estiman el sueno y sus fases mediante acelerometria y pulso en lugar de polisomnografia clinica.
+    sources:
+      - title: Sleep and Sleep Disorders
+        publisher: CDC
+        url: https://www.cdc.gov/sleep/about/index.html
+      - title: Healthy Sleep Overview
+        publisher: NIH / NHLBI
+        url: https://www.nhlbi.nih.gov/health/sleep
+
+  steps.total:
+    title_en: Daily Step Count
+    title_es: Conteo Diario de Pasos
+    summary_en: Cumulative ambulatory movement events counted by wrist or phone accelerometers. Counts vary by placement, stride detection threshold, and carry time.
+    summary_es: Suma diaria de pasos detectados por acelerometros de muneca o telefono, dependiente de la colocacion y tiempo de uso.
+    sources:
+      - title: Physical Activity Basics
+        publisher: CDC
+        url: https://www.cdc.gov/physical-activity-basics/about/index.html
+
+  weight.kg:
+    title_en: Body Weight & Composition Scales
+    title_es: Peso Corporal y Basculas de Bioimpedancia
+    summary_en: Daily body weight fluctuates naturally with hydration, glycogen, and meal timing. Consumer BIA scales estimate fat and muscle mass via electrical impedance equations sensitive to hydration state.
+    summary_es: El peso diario fluctua por hidratacion y contenido digestivo; las basculas BIA estiman grasa y masa magra mediante impedancia electrica.
+    sources:
+      - title: Assessing Your Weight and Health Risk
+        publisher: NIH / NHLBI
+        url: https://www.nhlbi.nih.gov/health/educational/lose_wt/risk.htm
+
+  lab.tc:
+    title_en: Total Cholesterol
+    title_es: Colesterol Total
+    summary_en: Sum of cholesterol carried in blood lipoproteins (LDL, HDL, and triglyceride-rich remnants), reported in mmol/L or mg/dL.
+    summary_es: Suma del colesterol transportado en lipoproteinas sanguineas, expresado en mmol/L o mg/dL.
+    sources:
+      - title: Cholesterol Levels Test
+        publisher: MedlinePlus
+        url: https://medlineplus.gov/lab-tests/cholesterol-levels/
+
+  lab.ldl:
+    title_en: LDL Cholesterol
+    title_es: Colesterol LDL
+    summary_en: Low-density lipoprotein cholesterol measured directly or calculated from total cholesterol, HDL, and triglycerides (Friedewald or Martin-Hopkins equations).
+    summary_es: Colesterol unido a lipoproteinas de baja densidad, medido directamente o calculado a partir del perfil lipidico.
+    sources:
+      - title: Cholesterol Levels Test
+        publisher: MedlinePlus
+        url: https://medlineplus.gov/lab-tests/cholesterol-levels/
+      - title: LDL and HDL Cholesterol
+        publisher: CDC
+        url: https://www.cdc.gov/cholesterol/about/index.html
+
+  lab.hdl:
+    title_en: HDL Cholesterol
+    title_es: Colesterol HDL
+    summary_en: High-density lipoprotein cholesterol measured in serum lipid panels as part of standard blood chemistry testing.
+    summary_es: Colesterol transportado en lipoproteinas de alta densidad en analisis bioquimicos estandar.
+    sources:
+      - title: Cholesterol Levels Test
+        publisher: MedlinePlus
+        url: https://medlineplus.gov/lab-tests/cholesterol-levels/
+
+  lab.tg:
+    title_en: Triglycerides
+    title_es: Trigliceridos
+    summary_en: Circulating blood lipids used for energy transport; recent food or alcohol intake prior to venipuncture strongly affects measured levels.
+    summary_es: Lipidos circulantes empleados para el transporte energetico; la ingesta reciente previa a la extraccion influye notablemente en su valor.
+    sources:
+      - title: Triglycerides Test
+        publisher: MedlinePlus
+        url: https://medlineplus.gov/lab-tests/triglycerides-test/
+
+  lab.apob:
+    title_en: Apolipoprotein B (ApoB)
+    title_es: Apolipoproteina B (ApoB)
+    summary_en: Primary structural protein present on atherogenic lipoprotein particles (LDL, VLDL, IDL, Lp(a)), with one ApoB molecule per particle.
+    summary_es: Proteina estructural principal presente en particulas lipoproteicas como LDL, VLDL e IDL (una molecula por particula).
+    sources:
+      - title: Apolipoprotein B Test
+        publisher: OpenMD
+        url: https://openmd.com/directory/lab-tests/apolipoprotein-b
+
+  lab.hba1c:
+    title_en: Hemoglobin A1c (HbA1c)
+    title_es: Hemoglobina Glicosilada (HbA1c)
+    summary_en: Measures the percentage of hemoglobin molecules bound to glucose, reflecting average blood glucose exposure over the roughly 2 to 3 month lifespan of red blood cells.
+    summary_es: Mide el porcentaje de hemoglobina unida a glucosa, reflejando la exposicion media durante los ultimos 2-3 meses.
+    sources:
+      - title: Hemoglobin A1c (HbA1c) Test
+        publisher: MedlinePlus
+        url: https://medlineplus.gov/lab-tests/hemoglobin-a1c-hba1c-test/
+
+  lab.glucose_fasting:
+    title_en: Blood Glucose
+    title_es: Glucosa en Sangre
+    summary_en: Concentration of circulating glucose in plasma or capillary blood, strongly influenced by fasting status, timing, and recent activity.
+    summary_es: Concentracion de glucosa en sangre, muy dependiente del ayuno, horario y actividad previa.
+    sources:
+      - title: Blood Glucose Test
+        publisher: MedlinePlus
+        url: https://medlineplus.gov/lab-tests/blood-glucose-test/
+
+  lab.creatinine:
+    title_en: Serum Creatinine
+    title_es: Creatinina Serica
+    summary_en: A breakdown product of muscle creatine filtered by the kidneys; baseline serum values vary with muscle mass, hydration, and intense exercise.
+    summary_es: Producto del metabolismo muscular filtrado por los rinones; sus cifras basales varian segun masa muscular e hidratacion.
+    sources:
+      - title: Creatinine Test
+        publisher: MedlinePlus
+        url: https://medlineplus.gov/lab-tests/creatinine-test/
+
+  lab.egfr:
+    title_en: Estimated Glomerular Filtration Rate (eGFR)
+    title_es: Tasa de Filtracion Estimada (FGA)
+    summary_en: An equation-based estimate printed by laboratories from serum creatinine (and/or cystatin C), age, and reference parameters; it is an estimate rather than direct filtration measurement.
+    summary_es: Estimacion calculada por el laboratorio a partir de creatinina serica, edad y parametros de referencia.
+    sources:
+      - title: Glomerular Filtration Rate (GFR) Test
+        publisher: MedlinePlus
+        url: https://medlineplus.gov/lab-tests/glomerular-filtration-rate-gfr-test/
+
+  lab.alt:
+    title_en: Alanine Aminotransferase (ALT)
+    title_es: Alanina Aminotransferasa (ALT)
+    summary_en: An intracellular enzyme measured in liver chemistry panels; transient elevations can occur after strenuous resistance exercise as well as hepatic stress.
+    summary_es: Enzima intracelular medida en paneles hepaticos; puede variar de forma transitoria tras ejercicio intenso o por causas hepaticas.
+    sources:
+      - title: ALT Blood Test
+        publisher: MedlinePlus
+        url: https://medlineplus.gov/lab-tests/alt-blood-test/
+
+  lab.ast:
+    title_en: Aspartate Aminotransferase (AST)
+    title_es: Aspartato Aminotransferasa (AST)
+    summary_en: An enzyme present in liver, skeletal muscle, and cardiac tissue measured in standard metabolic panels.
+    summary_es: Enzima presente en higado, musculo esqueletico y tejido cardiaco medida en bioquimica estandar.
+    sources:
+      - title: AST Blood Test
+        publisher: MedlinePlus
+        url: https://medlineplus.gov/lab-tests/ast-test/
+
+  lab.ferritin:
+    title_en: Serum Ferritin
+    title_es: Ferritina Serica
+    summary_en: Iron-storage protein measured in blood; ferritin also acts as an acute-phase reactant that shifts during inflammation.
+    summary_es: Proteina de almacenamiento de hierro; tambien se comporta como reactante de fase aguda ante procesos inflamatorios.
+    sources:
+      - title: Ferritin Blood Test
+        publisher: MedlinePlus
+        url: https://medlineplus.gov/lab-tests/ferritin-blood-test/
+
+  lab.vitd:
+    title_en: 25-Hydroxy Vitamin D
+    title_es: Vitamina D 25-OH
+    summary_en: Circulating storage form of vitamin D commonly measured in blood chemistry panels, often showing seasonal variation with sun exposure.
+    summary_es: Forma circulante de reserva de vitamina D con marcada variacion estacional segun exposicion solar.
+    sources:
+      - title: Vitamin D Test
+        publisher: MedlinePlus
+        url: https://medlineplus.gov/lab-tests/vitamin-d-test/
+
+  lab.tsh:
+    title_en: Thyroid-Stimulating Hormone (TSH)
+    title_es: Hormona Tiroestimulante (TSH)
+    summary_en: Pituitary hormone measured in thyroid panels; exhibits circadian variation and assay-specific laboratory reference intervals.
+    summary_es: Hormona hipofisaria medida en paneles tiroideos con variacion circadiana e intervalos propios de cada laboratorio.
+    sources:
+      - title: TSH (Thyroid-Stimulating Hormone) Test
+        publisher: MedlinePlus
+        url: https://medlineplus.gov/lab-tests/tsh-thyroid-stimulating-hormone-test/
+
+  lab.crp_hs:
+    title_en: High-Sensitivity C-Reactive Protein (hs-CRP)
+    title_es: Proteina C Reactiva Ultrasensible (hs-CRP)
+    summary_en: Non-specific systemic inflammation marker produced by the liver; minor infections, dental procedures, or intense exercise can raise readings temporarily.
+    summary_es: Marcador inespecifico de inflamacion sistemica; infecciones leves o ejercicio intenso pueden elevarlo transitoriamente.
+    sources:
+      - title: C-Reactive Protein (CRP) Test
+        publisher: MedlinePlus
+        url: https://medlineplus.gov/lab-tests/c-reactive-protein-crp-test/
+
+  lab.hemoglobin:
+    title_en: Hemoglobin
+    title_es: Hemoglobina
+    summary_en: Oxygen-carrying protein inside red blood cells measured as part of a Complete Blood Count (CBC).
+    summary_es: Proteina transportadora de oxigeno en los globulos rojos, medida dentro del hemograma.
+    sources:
+      - title: Hemoglobin Test
+        publisher: MedlinePlus
+        url: https://medlineplus.gov/lab-tests/hemoglobin-test/
+
+methods:
+  theil_sen:
+    title_en: Theil-Sen Robust Slope & Moving-Block Bootstrap
+    title_es: Pendiente Robusta de Theil-Sen y Bootstrap por Bloques
+    summary_en: Computes the median of all pairwise slopes across calendar days (resistant to up to 29% outliers) and estimates 95% confidence intervals by resampling weekly blocks to preserve serial correlation.
+    summary_es: Calcula la mediana de todas las pendientes por pares sobre dias naturales y estima intervalos del 95% mediante bloques semanales para respetar la autocorrelacion.
+    sources:
+      - title: Sen (1968) Nonparametric Slope Estimator
+        publisher: Peer-Reviewed (JASA)
+        url: https://doi.org/10.1080/01621459.1968.10480934
+
+  mann_kendall_hamed_rao:
+    title_en: Autocorrelation-Corrected Mann-Kendall Test
+    title_es: Prueba de Mann-Kendall Corregida por Autocorrelacion
+    summary_en: Non-parametric rank test for monotonic trends adjusted via Hamed and Rao (1998) variance inflation so serial dependence in daily time series does not overstate statistical significance.
+    summary_es: Prueba no parametrica de tendencia monotona ajustada segun Hamed y Rao (1998) para evitar falsos positivos por autocorrelacion diaria.
+    sources:
+      - title: Hamed & Rao (1998) Modified Mann-Kendall Trend Test
+        publisher: Peer-Reviewed (Journal of Hydrology)
+        url: https://doi.org/10.1016/S0022-1694(97)00125-X
+
+  pelt_changepoint:
+    title_en: AR(1)-Prewhitened Change-Point Detection
+    title_es: Deteccion de Puntos de Cambio con Preblanqueo AR(1)
+    summary_en: Segments a series by minimizing penalized squared error after removing lag-1 autocorrelation, classifying transitions by BIC between step shifts and gradual ramps.
+    summary_es: Segmenta la serie minimizando error cuadratico penalizado tras retirar autocorrelacion AR(1), distinguiendo saltos bruscos de rampas continuas.
+    sources:
+      - title: Killick et al. (2012) Optimal Detection of Changepoints
+        publisher: Peer-Reviewed (JASA)
+        url: https://doi.org/10.1080/01621459.2012.737745
+
+  robust_mad_z:
+    title_en: Rolling Median & MAD Robust Z-Score
+    title_es: Puntuacion Z Robusta por Mediana Movil y MAD
+    summary_en: Measures how many robust standard-deviation equivalents (1.4826 * MAD) an observation lies from its trailing rolling personal median without imposing external population thresholds.
+    summary_es: Mide cuantas desviaciones robustas (1.4826 * MAD) se aparta un dato de su propia mediana movil historica.
+    sources:
+      - title: Leys et al. (2013) Detecting Outliers with MAD
+        publisher: Peer-Reviewed (JESP)
+        url: https://doi.org/10.1016/j.jesp.2013.03.013
+
+  mahalanobis_drift:
+    title_en: Ledoit-Wolf Shrinkage Mahalanobis Distance
+    title_es: Distancia de Mahalanobis con Contraccion Ledoit-Wolf
+    summary_en: Quantifies how far each day's multi-metric vector sits from the multi-dimensional sample center while accounting for covariance among metrics via Ledoit-Wolf shrinkage.
+    summary_es: Cuantifica la distancia multivariante de cada dia respecto al centro muestral considerando la covarianza entre metricas.
+    sources:
+      - title: Ledoit & Wolf (2004) Well-Conditioned Covariance Estimator
+        publisher: Peer-Reviewed (JMVA)
+        url: https://doi.org/10.1016/S0047-259X(03)00096-4
+
+  spearman_partial_fdr:
+    title_en: Lagged Spearman Partial Correlation & BH-FDR
+    title_es: Correlacion Parcial de Spearman con Retardos y Control FDR
+    summary_en: Evaluates rank associations across calendar-day lags with Bartlett effective-N correction and Benjamini-Hochberg false discovery rate (q-value) control. Statistical association never implies causation.
+    summary_es: Evalua asociaciones por rangos con retardos en dias naturales, correccion Bartlett de N efectivo y control BH-FDR. Asociacion estadistica nunca implica causalidad.
+    sources:
+      - title: Benjamini & Hochberg (1995) Controlling the False Discovery Rate
+        publisher: Peer-Reviewed (JRSS-B)
+        url: https://doi.org/10.1111/j.2517-6161.1995.tb02031.x
+
+  hodges_lehmann:
+    title_en: Hodges-Lehmann Shift, Mann-Whitney U & Cliff's Delta
+    title_es: Desplazamiento Hodges-Lehmann, U de Mann-Whitney y Delta de Cliff
+    summary_en: "Non-parametric period-comparison toolkit reporting median pairwise difference (Hodges-Lehmann), rank-sum p-value, and stochastic dominance effect size (Cliff's delta)."
+    summary_es: "Metricas no parametricas de comparacion entre periodos: mediana de diferencias por pares, p-valor rank-sum y tamano de efecto delta de Cliff."
+    sources:
+      - title: Hodges & Lehmann (1963) Estimates of Location Based on Rank Tests
+        publisher: Peer-Reviewed (Annals of Mathematical Statistics)
+        url: https://doi.org/10.1214/aoms/1177704172

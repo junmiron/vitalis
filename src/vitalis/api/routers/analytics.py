@@ -1,0 +1,394 @@
+"""Exploratory statistics, period comparison, association lab, and data quality endpoints."""
+
+from __future__ import annotations
+
+from datetime import date, timedelta
+
+from fastapi import APIRouter, HTTPException, Query, Request
+
+from vitalis.analytics import (
+    compare_periods,
+    detect_change_points,
+    run_analysis,
+    screen_pair,
+    weekday_profile,
+)
+
+from ..schemas import (
+    ChangePointRow,
+    CorrelationRow,
+    MetricBrief,
+    MultivariateShiftRow,
+    OutlierRow,
+    OverviewResponse,
+    PeriodComparisonResponse,
+    QualityRow,
+    SeriesPointRow,
+    SeriesResponse,
+    TrendRow,
+)
+from .health import state_of
+
+router = APIRouter(tags=["analytics"])
+
+
+@router.get("/catalog/metrics", response_model=list[MetricBrief])
+def list_catalog_metrics(request: Request) -> list[MetricBrief]:
+    catalog = state_of(request).catalog
+    return [
+        MetricBrief(
+            metric_id=m.metric_id,
+            label_en=m.label_en,
+            label_es=m.label_es,
+            category=m.category,
+            loinc_code=m.loinc_code,
+            ucum_unit=m.ucum_unit,
+        )
+        for m in sorted(catalog.iter_rows(), key=lambda x: x.metric_id)
+    ]
+
+
+@router.post("/analytics/refresh", response_model=OverviewResponse)
+def refresh_analysis(
+    request: Request,
+    window_days: int = Query(90, ge=14, le=365),
+    as_of: date | None = Query(None),
+) -> OverviewResponse:
+    state = state_of(request)
+    res = run_analysis(
+        state.store,
+        state.catalog,
+        subject_id=state.settings.subject_id,
+        as_of_day=as_of,
+        window_days=window_days,
+        language=state.settings.language,
+        persist=True,
+        use_cache=False,
+    )
+    return _overview_from_result(res)
+
+
+@router.get("/analytics/overview", response_model=OverviewResponse)
+def get_overview(
+    request: Request,
+    window_days: int = Query(90, ge=14, le=365),
+    as_of: date | None = Query(None),
+) -> OverviewResponse:
+    state = state_of(request)
+    res = run_analysis(
+        state.store,
+        state.catalog,
+        subject_id=state.settings.subject_id,
+        as_of_day=as_of,
+        window_days=window_days,
+        language=state.settings.language,
+        persist=True,
+        use_cache=True,
+    )
+    return _overview_from_result(res)
+
+
+@router.get("/analytics/series/{metric_id}", response_model=SeriesResponse)
+def get_series(
+    request: Request,
+    metric_id: str,
+    window_days: int = Query(90, ge=7, le=365),
+    as_of: date | None = Query(None),
+) -> SeriesResponse:
+    state = state_of(request)
+    if metric_id not in state.catalog:
+        raise HTTPException(404, detail={"code": "unknown_metric", "message": metric_id})
+    end_day = as_of or state.store.max_observation_day() or date.today()
+    frames = state.store.daily_frames([metric_id], as_of_day=end_day, window_days=window_days)
+    df = frames.get(metric_id)
+    metric = state.catalog.get(metric_id)
+    points: list[SeriesPointRow] = []
+    if df is not None and not df.empty:
+        for row in df.itertuples(index=False):
+            points.append(
+                SeriesPointRow(
+                    date=row.ts.date(),
+                    value=round(float(row.value), 4),
+                    unit=str(row.unit),
+                    source_system=str(row.source_system),
+                )
+            )
+    return SeriesResponse(
+        metric_id=metric_id, unit=metric.ucum_unit, window_days=window_days, points=points
+    )
+
+
+@router.get("/analytics/trends/{metric_id}", response_model=TrendRow)
+def get_metric_trend(
+    request: Request,
+    metric_id: str,
+    window_days: int = Query(90, ge=14, le=365),
+) -> TrendRow:
+    state = state_of(request)
+    if metric_id not in state.catalog:
+        raise HTTPException(404, detail={"code": "unknown_metric", "message": metric_id})
+    res = run_analysis(
+        state.store, state.catalog, subject_id=state.settings.subject_id, window_days=window_days
+    )
+    for mid, tr in res.trends:
+        if mid == metric_id:
+            return _trend_row(mid, tr)
+    return TrendRow(
+        metric_id=metric_id,
+        window_days=window_days,
+        n_points=0,
+        coverage=0.0,
+        verdict="insufficient_data",
+    )
+
+
+@router.get("/analytics/change-points", response_model=list[ChangePointRow])
+def list_change_points(
+    request: Request,
+    metric_id: str | None = Query(None),
+    window_days: int = Query(180, ge=21, le=365),
+) -> list[ChangePointRow]:
+    state = state_of(request)
+    if metric_id:
+        if metric_id not in state.catalog:
+            raise HTTPException(404, detail={"code": "unknown_metric", "message": metric_id})
+        end_day = state.store.max_observation_day() or date.today()
+        frames = state.store.daily_frames([metric_id], as_of_day=end_day, window_days=window_days)
+        df = frames.get(metric_id)
+        cps = detect_change_points(df, metric_id) if df is not None else []
+        return [_cp_row(metric_id, cp) for cp in cps]
+    res = run_analysis(state.store, state.catalog, window_days=window_days)
+    return [_cp_row(mid, cp) for mid, cp in res.change_points]
+
+
+@router.get("/analytics/outliers", response_model=list[OutlierRow])
+def list_outliers(
+    request: Request, window_days: int = Query(90, ge=14, le=365)
+) -> list[OutlierRow]:
+    state = state_of(request)
+    res = run_analysis(state.store, state.catalog, window_days=window_days)
+    return [
+        OutlierRow(
+            metric_id=o.metric_id,
+            day=o.day.date(),
+            method=o.method,
+            magnitude=o.magnitude,
+            z_or_score=round(float(o.z_or_score), 3),
+            persisted_days=o.persisted_days,
+            direction=o.direction,
+            value=round(float(o.value), 3),
+            baseline_median=round(float(o.baseline_median), 3),
+        )
+        for o in res.outliers
+    ]
+
+
+@router.get("/analytics/correlations", response_model=list[CorrelationRow])
+def list_correlations(
+    request: Request, window_days: int = Query(90, ge=21, le=365)
+) -> list[CorrelationRow]:
+    state = state_of(request)
+    res = run_analysis(state.store, state.catalog, window_days=window_days)
+    return [_corr_row(c) for c in sorted(res.correlations, key=lambda x: abs(x.rho), reverse=True)]
+
+
+@router.get("/analytics/correlations/pair", response_model=CorrelationRow | None)
+def inspect_correlation_pair(
+    request: Request,
+    a_metric: str = Query(...),
+    b_metric: str = Query(...),
+    confounder: str | None = Query(None),
+    window_days: int = Query(180, ge=21, le=365),
+) -> CorrelationRow | None:
+    state = state_of(request)
+    for m in (a_metric, b_metric):
+        if m not in state.catalog:
+            raise HTTPException(404, detail={"code": "unknown_metric", "message": m})
+    mids = [a_metric, b_metric] + (
+        [confounder] if confounder and confounder in state.catalog else []
+    )
+    end_day = state.store.max_observation_day() or date.today()
+    frames = state.store.daily_frames(mids, as_of_day=end_day, window_days=window_days)
+    if a_metric not in frames or b_metric not in frames:
+        return None
+    conf_df = None
+    if confounder and confounder in frames and confounder not in {a_metric, b_metric}:
+        cdf = frames[confounder].copy()
+        cdf["day"] = cdf["ts"].dt.normalize()
+        conf_df = cdf.groupby("day")["value"].median().to_frame(confounder)
+    found = screen_pair(a_metric, b_metric, frames[a_metric], frames[b_metric], confounders=conf_df)
+    if found is None:
+        return None
+    found.q_value = found.p_value
+    return _corr_row(found)
+
+
+@router.get("/analytics/compare", response_model=PeriodComparisonResponse)
+def compare_metric_periods(
+    request: Request,
+    metric_id: str = Query(...),
+    days: int = Query(30, ge=7, le=180),
+    as_of: date | None = Query(None),
+) -> PeriodComparisonResponse:
+    state = state_of(request)
+    if metric_id not in state.catalog:
+        raise HTTPException(404, detail={"code": "unknown_metric", "message": metric_id})
+    end_day = as_of or state.store.max_observation_day() or date.today()
+    b_end = end_day
+    b_start = b_end - timedelta(days=days - 1)
+    a_end = b_start - timedelta(days=1)
+    a_start = a_end - timedelta(days=days - 1)
+    frames = state.store.daily_frames([metric_id], as_of_day=end_day, window_days=days * 2 + 14)
+    df = frames.get(metric_id)
+    if df is None:
+        return PeriodComparisonResponse(
+            metric_id=metric_id,
+            period_a_start=a_start,
+            period_a_end=a_end,
+            period_b_start=b_start,
+            period_b_end=b_end,
+            n_a=0,
+            n_b=0,
+        )
+    comp = compare_periods(
+        df,
+        metric_id,
+        period_a_start=a_start,
+        period_a_end=a_end,
+        period_b_start=b_start,
+        period_b_end=b_end,
+    )
+    return PeriodComparisonResponse(
+        metric_id=comp.metric_id,
+        period_a_start=comp.period_a_start,
+        period_a_end=comp.period_a_end,
+        period_b_start=comp.period_b_start,
+        period_b_end=comp.period_b_end,
+        n_a=comp.n_a,
+        n_b=comp.n_b,
+        median_a=None if comp.median_a is None else round(comp.median_a, 3),
+        median_b=None if comp.median_b is None else round(comp.median_b, 3),
+        iqr_a=None if comp.iqr_a is None else round(comp.iqr_a, 3),
+        iqr_b=None if comp.iqr_b is None else round(comp.iqr_b, 3),
+        mean_a=None if comp.mean_a is None else round(comp.mean_a, 3),
+        mean_b=None if comp.mean_b is None else round(comp.mean_b, 3),
+        hodges_lehmann_shift=None
+        if comp.hodges_lehmann_shift is None
+        else round(comp.hodges_lehmann_shift, 3),
+        mann_whitney_p=None if comp.mann_whitney_p is None else round(comp.mann_whitney_p, 5),
+        cliffs_delta=None if comp.cliffs_delta is None else round(comp.cliffs_delta, 4),
+        weekday_profile=weekday_profile(df),
+    )
+
+
+@router.get("/analytics/quality", response_model=list[QualityRow])
+def list_quality(request: Request, window_days: int = Query(90, ge=14, le=365)) -> list[QualityRow]:
+    state = state_of(request)
+    res = run_analysis(state.store, state.catalog, window_days=window_days)
+    return [
+        QualityRow(
+            metric_id=q.metric_id,
+            n_days=q.n_days,
+            window_days=q.window_days,
+            coverage=q.coverage,
+            longest_gap_days=q.longest_gap_days,
+            first_day=q.first_day,
+            last_day=q.last_day,
+            sources=q.sources,
+        )
+        for q in res.quality
+    ]
+
+
+def _trend_row(mid: str, tr) -> TrendRow:
+    return TrendRow(
+        metric_id=mid,
+        window_days=tr.window_days,
+        n_points=tr.n_points,
+        coverage=round(float(tr.coverage), 4),
+        slope_per_30d=None if tr.slope_per_30d is None else round(float(tr.slope_per_30d), 4),
+        ci_low=None if tr.ci_low is None else round(float(tr.ci_low), 4),
+        ci_high=None if tr.ci_high is None else round(float(tr.ci_high), 4),
+        mk_pvalue=None if tr.mk_pvalue is None else round(float(tr.mk_pvalue), 5),
+        mk_tau=None if tr.mk_tau is None else round(float(tr.mk_tau), 4),
+        verdict=tr.verdict,
+        pct_change=None if tr.pct_change is None else round(float(tr.pct_change), 2),
+        flags=list(tr.flags),
+    )
+
+
+def _cp_row(mid: str, cp) -> ChangePointRow:
+    return ChangePointRow(
+        metric_id=mid,
+        cp_date=None if cp.date is None else cp.date.date(),
+        pre_mean=round(float(cp.pre_mean), 3),
+        post_mean=round(float(cp.post_mean), 3),
+        delta=round(float(cp.delta), 3),
+        effect_size=None if cp.effect_size is None else round(float(cp.effect_size), 3),
+        shape=cp.shape,
+    )
+
+
+def _corr_row(c) -> CorrelationRow:
+    return CorrelationRow(
+        a_metric=c.a_metric,
+        b_metric=c.b_metric,
+        lag_days=int(c.lag_days),
+        rho=round(float(c.rho), 4),
+        rho_partial=None if c.rho_partial is None else round(float(c.rho_partial), 4),
+        q_value=None if c.q_value is None else round(float(c.q_value), 5),
+        n_days=int(c.n_days),
+        stability=c.stability,
+        method=c.method,
+        confounders=list(c.confounders_adj),
+    )
+
+
+def _overview_from_result(res) -> OverviewResponse:
+    return OverviewResponse(
+        packet_id=res.packet.packet_id,
+        as_of_day=res.packet.window.to,
+        window_days=(res.packet.window.to - res.packet.window.from_).days + 1,
+        from_cache=res.from_cache,
+        summary=res.summary(),
+        trends=[_trend_row(mid, tr) for mid, tr in res.trends],
+        change_points=[_cp_row(mid, cp) for mid, cp in res.change_points],
+        outliers=[
+            OutlierRow(
+                metric_id=o.metric_id,
+                day=o.day.date(),
+                method=o.method,
+                magnitude=o.magnitude,
+                z_or_score=round(float(o.z_or_score), 3),
+                persisted_days=o.persisted_days,
+                direction=o.direction,
+                value=round(float(o.value), 3),
+                baseline_median=round(float(o.baseline_median), 3),
+            )
+            for o in res.outliers
+        ],
+        multivariate_shifts=[
+            MultivariateShiftRow(
+                day=date.fromisoformat(str(m["day"])),
+                distance=float(m["distance"]),
+                metrics_included=[str(x) for x in m.get("metrics_included", [])],
+            )
+            for m in res.multivariate_shifts
+        ],
+        correlations=[
+            _corr_row(c) for c in sorted(res.correlations, key=lambda x: abs(x.rho), reverse=True)
+        ],
+        quality=[
+            QualityRow(
+                metric_id=q.metric_id,
+                n_days=q.n_days,
+                window_days=q.window_days,
+                coverage=q.coverage,
+                longest_gap_days=q.longest_gap_days,
+                first_day=q.first_day,
+                last_day=q.last_day,
+                sources=q.sources,
+            )
+            for q in res.quality
+        ],
+    )

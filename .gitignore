@@ -1,0 +1,35 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+dist/
+build/
+
+# Local runtime state & databases (never commit health data)
+var/
+*.duckdb
+*.duckdb.wal
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.log
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Frontend
+apps/web/node_modules/
+apps/web/dist/
+npm-debug.log*
+
+# OS
+.DS_Store
+Thumbs.db

@@ -1,0 +1,16 @@
+marker_name,loinc_code,metric_id,source,note
+Red blood cell count,789-8,lab.rbc,LOINC public seed,Also printed as RBC/Hematies
+RBC,789-8,lab.rbc,LOINC public seed,Short form
+Hematies,789-8,lab.rbc,LOINC public seed,Spanish/Catalan printed form
+Hematíes,789-8,lab.rbc,LOINC public seed,Accented Spanish printed form
+Glycated hemoglobin,4548-4,lab.hba1c,LOINC public seed,HbA1c
+Hemoglobin A1c,4548-4,lab.hba1c,LOINC public seed,HbA1c
+Apolipoprotein B,18843-0,lab.apob,LOINC public seed,ApoB
+ApoB,18843-0,lab.apob,LOINC public seed,Short form
+TSH,3016-3,lab.tsh,LOINC public seed,Thyroid stimulating hormone
+Thyroid stimulating hormone,3016-3,lab.tsh,LOINC public seed,TSH
+25-OH vitamin D,1989-3,lab.vitd,LOINC public seed,Vitamin D
+Vitamin D,1989-3,lab.vitd,LOINC public seed,25-OH vitamin D
+C-reactive protein,30522-7,lab.crp_hs,LOINC public seed,High-sensitivity assay
+CRP,30522-7,lab.crp_hs,LOINC public seed,High-sensitivity assay
+eGFR,48642-3,lab.egfr,LOINC public seed,Estimated glomerular filtration rate

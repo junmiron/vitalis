@@ -1,0 +1,57 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vitalis"
+version = "2.0.0"
+description = "Offline personal health data integration, exploratory statistics, and optional local-LLM workbench (educational portfolio project)"
+readme = "README.md"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+  "duckdb>=1.1",
+  "fastapi>=0.115",
+  "lxml>=5.3",
+  "numpy>=2.0",
+  "pandas>=2.2",
+  "pydantic>=2.9",
+  "pydantic-settings>=2.6",
+  "python-multipart>=0.0.12",
+  "pyyaml>=6.0",
+  "scipy>=1.14",
+  "uvicorn>=0.32",
+]
+
+[project.optional-dependencies]
+pdf = [
+  "pymupdf>=1.24,<2",
+]
+llm = [
+  "httpx>=0.27",
+]
+dev = [
+  "pytest>=8.3",
+  "pytest-asyncio>=0.24",
+  "ruff>=0.7",
+]
+
+[project.scripts]
+vitalis-api = "vitalis.api.main:main"
+vitalis-seed-demo = "vitalis.cli:seed_demo_cli"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+addopts = "-q"
+pythonpath = ["src"]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["B008", "E501"]
