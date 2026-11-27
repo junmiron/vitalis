@@ -52,8 +52,15 @@ export function TrendChart({ points, label, unit }: Props) {
     const values = points.map((p) => (p.value == null ? null : Number(p.value)));
 
     chart.setOption({
-      grid: { left: 52, right: 16, top: 28, bottom: 40 },
-      tooltip: { trigger: 'axis' },
+      grid: { left: 52, right: 16, top: 28, bottom: 56 },
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: '#0f172a',
+        borderColor: '#334155',
+        textStyle: { color: '#f8fafc', fontSize: 12 },
+        valueFormatter: (value: unknown) =>
+          value == null ? '—' : `${Number(value).toFixed(2)}${unit ? ` ${unit}` : ''}`,
+      },
       xAxis: {
         type: 'category',
         data: dates,
@@ -65,11 +72,23 @@ export function TrendChart({ points, label, unit }: Props) {
         type: 'value',
         scale: true,
         name: unit,
-        nameTextStyle: { color: '#64748b' },
+        nameTextStyle: { color: '#94a3b8' },
         splitLine: { lineStyle: { color: '#1e293b' } },
         axisLabel: { color: '#94a3b8' },
       },
-      dataZoom: [{ type: 'inside', start: 0, end: 100 }],
+      dataZoom: [
+        { type: 'inside', start: 0, end: 100 },
+        {
+          type: 'slider',
+          height: 18,
+          bottom: 6,
+          start: 0,
+          end: 100,
+          borderColor: '#1e293b',
+          fillerColor: 'rgba(52, 211, 153, 0.15)',
+          textStyle: { color: '#94a3b8', fontSize: 11 },
+        },
+      ],
       series: [
         {
           name: label,
@@ -106,36 +125,60 @@ export function TrendChart({ points, label, unit }: Props) {
   return (
     <div>
       <div className="flex justify-end gap-2">
-        <button type="button" onClick={() => zoomBy(0.5)} className="rounded border border-slate-700 px-2 py-1 text-xs text-slate-300">
+        <button
+          type="button"
+          onClick={() => zoomBy(0.5)}
+          className="rounded border border-slate-700 px-2 py-1 text-xs text-slate-300 hover:bg-slate-800"
+        >
           {t('chartZoomIn')}
         </button>
-        <button type="button" onClick={() => zoomBy(2)} className="rounded border border-slate-700 px-2 py-1 text-xs text-slate-300">
+        <button
+          type="button"
+          onClick={() => zoomBy(2)}
+          className="rounded border border-slate-700 px-2 py-1 text-xs text-slate-300 hover:bg-slate-800"
+        >
           {t('chartZoomOut')}
         </button>
-        <button type="button" onClick={() => applyZoom(0, 100)} className="rounded border border-slate-700 px-2 py-1 text-xs text-slate-300">
+        <button
+          type="button"
+          onClick={() => applyZoom(0, 100)}
+          className="rounded border border-slate-700 px-2 py-1 text-xs text-slate-300 hover:bg-slate-800"
+        >
           {t('chartZoomReset')}
         </button>
       </div>
       <div role="img" aria-label={summary}>
         <div ref={containerRef} className="h-[340px] w-full" aria-hidden="true" />
       </div>
-      <table className="sr-only">
-        <caption>{`${label} — ${t('chartDataTable')}`}</caption>
-        <thead>
-          <tr>
-            <th scope="col">{t('chartDate')}</th>
-            <th scope="col">{label} ({unit})</th>
-          </tr>
-        </thead>
-        <tbody>
-          {points.map((p, idx) => (
-            <tr key={`${p.date}-${idx}`}>
-              <th scope="row">{p.date}</th>
-              <td>{p.value ?? '—'}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {first && (
+        <details className="mt-2">
+          <summary className="cursor-pointer text-xs text-slate-400 hover:text-slate-200">
+            {label} — {t('chartDataTable')} ({points.length})
+          </summary>
+          <div className="mt-2 max-h-48 overflow-auto">
+            <table className="w-full text-left text-xs text-slate-300">
+              <thead className="sticky top-0 bg-slate-900">
+                <tr>
+                  <th scope="col" className="px-2 py-1">
+                    {t('chartDate')}
+                  </th>
+                  <th scope="col" className="px-2 py-1">
+                    {unit}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {points.map((p) => (
+                  <tr key={p.date} className="border-t border-slate-800/70">
+                    <td className="px-2 py-1 whitespace-nowrap">{p.date}</td>
+                    <td className="px-2 py-1 tabular-nums">{p.value ?? '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
     </div>
   );
 }

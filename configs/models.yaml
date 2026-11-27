@@ -15,7 +15,7 @@ roles:
     description: Exploratory statistical summary over EvidencePacket JSON
     model: local-model
     temperature: 0.2
-    max_tokens: 1200
+    max_tokens: 1800
     max_ctx: 8192
     json_schema: true
     fallbacks:
@@ -25,7 +25,7 @@ roles:
     description: Interactive multi-turn data Q&A with read-only DuckDB tools
     model: local-model
     temperature: 0.15
-    max_tokens: 900
+    max_tokens: 1400
     max_ctx: 8192
     json_schema: true
     fallbacks:

@@ -304,9 +304,16 @@ async def run_assistant_chat(
             structured = await gateway.complete_structured(
                 role="chat", messages=messages, schema_model=ChatDecision
             )
-        except GatewayError:
+        except GatewayError as exc:
+            err_msg = str(exc).lower()
+            is_conn = any(
+                tok in err_msg for tok in ("connect", "refused", "timeout", "query local models")
+            )
             det = build_deterministic_chat_answer(
-                packet, question=clean_q, language=lang, reason="offline"
+                packet,
+                question=clean_q,
+                language=lang,
+                reason="offline" if is_conn else "fallback",
             )
             refs = (
                 [e.as_dict(lang) for e in ref_catalog.for_metrics(det.reference_topics)]

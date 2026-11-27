@@ -119,17 +119,17 @@ class AppleExportImporter:
                 xml_infos = [
                     info
                     for info in infos
-                    if not info.is_dir() and info.filename.lower().endswith("export.xml")
+                    if not info.is_dir()
+                    and info.filename.lower().endswith(".xml")
+                    and not info.filename.lower().endswith("export_cda.xml")
                 ]
-                if not xml_infos:
-                    xml_infos = [
-                        info
-                        for info in infos
-                        if not info.is_dir() and info.filename.lower().endswith(".xml")
-                    ]
-                if not xml_infos:
-                    raise ExportParseError("no export.xml found inside Apple Health ZIP")
-                target = max(xml_infos, key=lambda info: info.file_size)
+                preferred = [
+                    info for info in xml_infos if info.filename.lower().endswith("export.xml")
+                ]
+                candidates = preferred or xml_infos
+                if not candidates:
+                    raise ExportParseError("no export XML found inside Apple Health ZIP")
+                target = max(candidates, key=lambda info: info.file_size)
                 with zf.open(target, "r") as raw_xml:
                     bounded = BoundedStream(raw_xml, MAX_APPLE_XML_BYTES)
                     self._ingest_xml_stream(bounded, store, catalog, report)  # type: ignore[arg-type]

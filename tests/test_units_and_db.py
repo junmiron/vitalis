@@ -112,3 +112,16 @@ def test_portability_export_and_import_round_trip(tmp_path: Path) -> None:
             ]
         )
         assert dst.source_counts()["apple_export"] == 3
+
+
+def test_late_utc_observation_preserves_utc_date() -> None:
+    catalog = load_catalog(CATALOG_PATH)
+    late_utc = datetime(2026, 5, 1, 23, 30, tzinfo=UTC)
+    with DuckDBStore(":memory:") as store:
+        store.sync_catalog(catalog)
+        store.insert_observations(
+            [Observation("weight.kg", late_utc, value=74.0, unit="kg", source_system="renpho_csv")]
+        )
+        df = store.daily_frames(["weight.kg"])["weight.kg"]
+        assert df.shape[0] == 1
+        assert df["ts"].dt.date.iloc[0] == late_utc.date()

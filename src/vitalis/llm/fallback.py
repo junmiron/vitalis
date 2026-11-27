@@ -185,7 +185,11 @@ def build_deterministic_chat_answer(
             else " (no local LLM server connected): "
         )
     else:
-        note = ": "
+        note = (
+            " (respaldo estadístico verificado): "
+            if lang == "es"
+            else " (verified statistical fallback): "
+        )
     detail = (
         "; ".join(snippets)
         if snippets

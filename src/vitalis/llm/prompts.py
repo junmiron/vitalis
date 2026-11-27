@@ -57,13 +57,17 @@ SYSTEM_SUMMARY: dict[str, str] = {
 
 _SUMMARY_HINTS = {
     "en": (
-        'Return JSON matching LLMNarrativeDraft: {"headline": "...", "sections": [{"category": '
+        "Return concise JSON matching LLMNarrativeDraft (2-4 short sections of 2-3 sentences each; "
+        'refer to dates only as "within the analysed window" or exact EVIDENCE values): '
+        '{"headline": "...", "sections": [{"category": '
         '"observed_data"|"statistical_association"|"data_quality"|"methodology", "title": "...", '
         '"body": "...", "evidence_ids": ["f1"]}], "limitations": ["..."], "reference_topics": '
         '["metric_id"], "language": "en"}.'
     ),
     "es": (
-        'Devuelve JSON válido LLMNarrativeDraft: {"headline": "...", "sections": [{"category": '
+        "Devuelve JSON conciso LLMNarrativeDraft (2-4 secciones breves de 2-3 frases cada una; "
+        'menciona fechas solo como "en el periodo analizado" o cifras exactas de EVIDENCE): '
+        '{"headline": "...", "sections": [{"category": '
         '"observed_data"|"statistical_association"|"data_quality"|"methodology", "title": "...", '
         '"body": "...", "evidence_ids": ["f1"]}], "limitations": ["..."], "reference_topics": '
         '["metric_id"], "language": "es"}.'

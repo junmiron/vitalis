@@ -169,6 +169,6 @@ SELECT
 FROM obs_numeric AS o
 LEFT JOIN source_precedence AS sp ON sp.source_system = o.source_system
 QUALIFY ROW_NUMBER() OVER (
-    PARTITION BY o.metric_id, o.granularity, CAST(o.ts AS DATE)
+    PARTITION BY o.metric_id, o.granularity, CAST(o.ts AT TIME ZONE 'UTC' AS DATE)
     ORDER BY COALESCE(sp.rank, 99) ASC, o.quality DESC NULLS LAST, o.ts DESC, o.obs_id DESC
 ) = 1;

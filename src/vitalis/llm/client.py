@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import re
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
 from typing import Any, TypeVar
@@ -202,7 +203,7 @@ class LLMGateway:
             "model": model_id,
             "messages": scrubbed,
             "temperature": default_temp,
-            "max_tokens": min(default_max, 1200),
+            "max_tokens": default_max,
             "stream": True,
         }
         async with self._client.stream("POST", "/chat/completions", json=body) as res:
@@ -225,7 +226,7 @@ class LLMGateway:
 
 
 def _extract_json_obj(text: str) -> dict[str, Any] | None:
-    cleaned = (text or "").strip()
+    cleaned = re.sub(r"<think>.*?</think>", "", text or "", flags=re.DOTALL).strip()
     if cleaned.startswith("```"):
         cleaned = cleaned.strip("`")
         if cleaned.startswith("json"):

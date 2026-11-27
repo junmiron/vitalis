@@ -21,6 +21,8 @@ ALIASES: dict[str, str] = {
     "m/sec": "m/s",
     "meter/second": "m/s",
     "metres/second": "m/s",
+    "km/hr": "km/h",
+    "km/h": "km/h",
     "g/day": "g/d",
     "gram/day": "g/d",
     "grams/day": "g/d",
@@ -65,6 +67,8 @@ ALIASES: dict[str, str] = {
     "x10^9/l": "10*9/L",
     "fl": "fL",
     "ml/min/kg": "mL/min/kg",
+    "ml/min·kg": "mL/min/kg",
+    "ml/min.kg": "mL/min/kg",
     "ml/min/1.73m2": "mL/min/1.73m2",
     "ml/min/1,73m2": "mL/min/1.73m2",
 }
@@ -88,6 +92,8 @@ LINEAR: dict[tuple[str, str], float] = {
     ("mg/L", "mg/dL"): 0.1,
     ("ng/mL", "ug/L"): 1.0,
     ("ug/L", "ng/mL"): 1.0,
+    ("km/h", "m/s"): 1000.0 / 3600.0,
+    ("m/s", "km/h"): 3.6,
 }
 
 MARKER_FACTORS: dict[str, dict[tuple[str, str], float]] = {

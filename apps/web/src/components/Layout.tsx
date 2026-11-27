@@ -27,15 +27,15 @@ function StatusBadge() {
 
   if (!health) {
     return (
-      <span className="flex items-center gap-1.5 text-xs text-red-400">
-        <span className="h-2 w-2 rounded-full bg-red-500" />
+      <span className="flex items-center gap-1.5 text-xs text-red-400" title={t('engineTooltip')}>
+        <span aria-hidden="true" className="h-2 w-2 rounded-full bg-red-500" />
         {t('kernelOffline')}
       </span>
     );
   }
   return (
-    <span className="flex items-center gap-1.5 text-xs text-slate-400">
-      <span className="h-2 w-2 rounded-full bg-emerald-500" />
+    <span className="flex items-center gap-1.5 text-xs text-slate-400" title={t('engineTooltip')}>
+      <span aria-hidden="true" className="h-2 w-2 rounded-full bg-emerald-500" />
       <span className="hidden sm:inline">{t('kernelOnline')} ·</span>
       <span>{health.llm_reachable ? t('llmOnline') : t('llmOffline')}</span>
     </span>
@@ -44,7 +44,7 @@ function StatusBadge() {
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
   `whitespace-nowrap rounded-md px-2.5 py-1.5 text-sm transition-colors ${
-    isActive ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200'
+    isActive ? 'bg-slate-800 text-white ring-1 ring-slate-700' : 'text-slate-400 hover:text-slate-200'
   }`;
 
 const PAGE_TITLES: Record<string, StringKey> = {
@@ -68,13 +68,16 @@ export function Layout({ children }: { children: ReactNode }) {
     document.title = `${t(key)} — ${appTitle}`;
   }, [location.pathname, t, appTitle]);
 
-  const navItems: Array<{ to: string; labelKey: StringKey; end?: boolean }> = [
+  const exploreItems: Array<{ to: string; labelKey: StringKey; end?: boolean }> = [
     { to: '/', labelKey: 'navOverview', end: true },
     { to: '/explorer', labelKey: 'navExplorer' },
     { to: '/compare', labelKey: 'navCompare' },
     { to: '/labs', labelKey: 'navLabs' },
-    { to: '/import', labelKey: 'navImport' },
     { to: '/assistant', labelKey: 'navAssistant' },
+  ];
+
+  const manageItems: Array<{ to: string; labelKey: StringKey }> = [
+    { to: '/import', labelKey: 'navImport' },
     { to: '/quality', labelKey: 'navQuality' },
     { to: '/privacy', labelKey: 'navPrivacy' },
   ];
@@ -87,29 +90,24 @@ export function Layout({ children }: { children: ReactNode }) {
       >
         {t('skipToMain')}
       </a>
-      <p id="app-status" role="status" aria-live="polite" className="sr-only" />
       <header className="sticky top-0 z-10 border-b border-slate-800 bg-slate-950/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-lg font-semibold tracking-tight text-white">{appTitle}</span>
-            <nav aria-label={t('navMain')} className="ml-2 flex flex-wrap items-center gap-1">
-              {navItems.map((item) => (
-                <NavLink key={item.to} to={item.to} end={item.end} className={navClass}>
-                  {t(item.labelKey)}
-                </NavLink>
-              ))}
-            </nav>
-          </div>
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+          <span className="text-lg font-semibold tracking-tight text-white">{appTitle}</span>
           <div className="flex items-center gap-3">
             <StatusBadge />
-            <div className="flex rounded-md border border-slate-700 p-0.5 text-xs">
+            <div
+              role="group"
+              aria-label={t('langSwitchLabel')}
+              className="flex rounded-md border border-slate-700 p-0.5 text-xs"
+            >
               {(['en', 'es'] as Lang[]).map((code) => (
                 <button
                   key={code}
                   type="button"
+                  aria-pressed={lang === code}
                   onClick={() => setLang(code)}
                   className={`rounded px-2 py-0.5 uppercase ${
-                    lang === code ? 'bg-slate-700 text-white' : 'text-slate-400'
+                    lang === code ? 'bg-slate-700 text-white' : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
                   {code}
@@ -117,11 +115,27 @@ export function Layout({ children }: { children: ReactNode }) {
               ))}
             </div>
           </div>
-        </div>
-        <div className="border-t border-slate-800/80 bg-slate-900/70 px-4 py-1.5 text-center text-xs text-slate-300">
-          {t('globalDisclaimer')}
+          <nav
+            aria-label={t('navMain')}
+            className="flex w-full flex-nowrap items-center gap-1 overflow-x-auto pb-0.5 lg:order-none lg:w-auto lg:flex-wrap lg:overflow-visible lg:pb-0"
+          >
+            {exploreItems.map((item) => (
+              <NavLink key={item.to} to={item.to} end={item.end} className={navClass}>
+                {t(item.labelKey)}
+              </NavLink>
+            ))}
+            <span aria-hidden="true" className="mx-1 hidden h-4 w-px bg-slate-800 lg:inline-block" />
+            {manageItems.map((item) => (
+              <NavLink key={item.to} to={item.to} className={navClass}>
+                {t(item.labelKey)}
+              </NavLink>
+            ))}
+          </nav>
         </div>
       </header>
+      <div className="border-b border-slate-800/80 bg-slate-900/70 px-4 py-1.5 text-center text-xs text-slate-300">
+        {t('globalDisclaimer')}
+      </div>
       <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">
         {children}
       </main>

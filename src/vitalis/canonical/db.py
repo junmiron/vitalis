@@ -240,7 +240,7 @@ class DuckDBStore:
                     for metric_id, day in touched:
                         self._conn.execute(
                             "DELETE FROM obs_numeric WHERE source_system = ? "
-                            "AND metric_id = ? AND CAST(ts AS DATE) = ?",
+                            "AND metric_id = ? AND CAST(ts AT TIME ZONE 'UTC' AS DATE) = ?",
                             [source_system, metric_id, day],
                         )
                 rows = [
@@ -284,14 +284,14 @@ class DuckDBStore:
             clauses.append(f"metric_id IN ({placeholders})")
             params.extend(metric_ids)
         if as_of_day is not None:
-            clauses.append("CAST(ts AS DATE) <= ?")
+            clauses.append("CAST(ts AT TIME ZONE 'UTC' AS DATE) <= ?")
             params.append(as_of_day)
             if window_days is not None:
                 start_day = as_of_day - timedelta(days=max(window_days - 1, 0))
-                clauses.append("CAST(ts AS DATE) >= ?")
+                clauses.append("CAST(ts AT TIME ZONE 'UTC' AS DATE) >= ?")
                 params.append(start_day)
         sql = (
-            f"SELECT metric_id, CAST(ts AS TIMESTAMP) AS ts, value, unit, source_system "
+            f"SELECT metric_id, CAST(ts AT TIME ZONE 'UTC' AS TIMESTAMP) AS ts, value, unit, source_system "
             f"FROM {table} WHERE {' AND '.join(clauses)} ORDER BY metric_id, ts"
         )
         cur = self.cursor()
@@ -316,7 +316,7 @@ class DuckDBStore:
     ) -> dict[str, float]:
         end_day = as_of_day or date.today()
         start_day = end_day - timedelta(days=max(lookback_days - 1, 0))
-        clauses = ["granularity = 'day'", "CAST(ts AS DATE) BETWEEN ? AND ?"]
+        clauses = ["granularity = 'day'", "CAST(ts AT TIME ZONE 'UTC' AS DATE) BETWEEN ? AND ?"]
         params: list[Any] = [start_day, end_day]
         if metric_ids:
             placeholders = ", ".join("?" for _ in metric_ids)
@@ -346,9 +346,11 @@ class DuckDBStore:
     def max_observation_day(self) -> date | None:
         cur = self.cursor()
         try:
-            obs_max = cur.execute("SELECT MAX(CAST(ts AS DATE)) FROM obs_numeric").fetchone()[0]
+            obs_max = cur.execute(
+                "SELECT MAX(CAST(ts AT TIME ZONE 'UTC' AS DATE)) FROM obs_numeric"
+            ).fetchone()[0]
             lab_max = cur.execute(
-                "SELECT MAX(CAST(reported_at AS DATE)) FROM lab_observation"
+                "SELECT MAX(CAST(reported_at AT TIME ZONE 'UTC' AS DATE)) FROM lab_observation"
             ).fetchone()[0]
         finally:
             cur.close()
@@ -426,11 +428,11 @@ class DuckDBStore:
             clauses.append(f"metric_id IN ({placeholders})")
             params.extend(metric_ids)
         if as_of_day is not None:
-            clauses.append("CAST(reported_at AS DATE) <= ?")
+            clauses.append("CAST(reported_at AT TIME ZONE 'UTC' AS DATE) <= ?")
             params.append(as_of_day)
         sql = (
             "SELECT lab_id, metric_id, panel, report_id, value, unit, ref_low, ref_high, "
-            "ref_text, method, flag_raw, CAST(reported_at AS TIMESTAMP) AS reported_at "
+            "ref_text, method, flag_raw, CAST(reported_at AT TIME ZONE 'UTC' AS TIMESTAMP) AS reported_at "
             f"FROM lab_observation WHERE {' AND '.join(clauses)} ORDER BY reported_at, metric_id"
         )
         cur = self.cursor()
