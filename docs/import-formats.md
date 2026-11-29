@@ -20,4 +20,6 @@ All user data enters Vitalis v2 exclusively through **local files** parsed on-de
 
 ## Instant Demo Export Pack
 
-Repository fixture generation (`scripts/seed_demo.py --generate-examples`) builds a `< 200 KB` synthetic multi-source export pack under `examples/synthetic-exports/` containing zero real user data so reviewers can test all importers end-to-end in under 60 seconds.
+`POST /v1/imports/demo` generates a fresh zero-PHI synthetic pack in a temporary directory on every request and imports it through the real Apple, Google, Renpho and lab-pdf importers. The pack covers every importer-mapped body-composition metric and six canonical lab markers (`lab.tc`, `lab.ldl`, `lab.hdl`, `lab.tg`, `lab.hba1c`, `lab.glucose_fasting`). The committed fixtures under `examples/synthetic-exports/` and `scripts/seed_demo.py --generate-examples` remain available for offline test runs; the runtime endpoint no longer reads them.
+
+A reset body of `{reset:true, confirm:"DELETE ALL DATA"}` replaces existing local user data. Include an `Idempotency-Key` header to make retries safe; its records are stored outside `USER_DATA_TABLES` so purge cannot erase them.

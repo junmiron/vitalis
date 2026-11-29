@@ -60,7 +60,9 @@ By using this software, users acknowledge that all outputs are provided "as is" 
   - Lagged Spearman & partial-correlation association screening with Bartlett effective sample size ($n_{\text{eff}}$) and Benjamini–Hochberg FDR *q*-values (strictly observational, never causal).
   - Period-over-period comparisons (Hodges–Lehmann shift, Mann–Whitney *U*, Cliff's $\delta$) and weekday/monthly seasonality profiles.
 - **Zero-Network Educational Reference Catalog**: Static curated references (`data/educational-references.yaml`) linking metrics and statistical methods to MedlinePlus, NIH, CDC, NHS, OpenMD, and peer-reviewed DOIs, structurally decoupled from personal values.
-- **Optional Local LLM Data Assistant**: Connects strictly to a loopback OpenAI-compatible server (e.g., LM Studio or Ollama at `http://127.0.0.1:1234/v1`) for ChatGPT-style multi-turn Q&A with read-only DuckDB tool calling, real SSE streaming, numeric allow-list verification, and a dual-gate non-medical compliance firewall. Core analytics, charts, and deterministic summaries work without any GPU or LLM running.
+- **Digital Twin with Two Realism Presets**: Study renders a procedural MIT-licensed mesh; Studio renders a MakeHuman-derived CC0 mesh. Both carry 14 morph targets on the body and underwear, driven by `src/vitalis/analytics/body_model.py` from recorded body-composition data. Presets are selected via `GET /v1/analytics/body-model?preset=study|studio`; appearance and callout settings stay in browser `localStorage`.
+- **Reproducible Demo Loader**: `POST /v1/imports/demo` generates a fresh zero-PHI pack in a temporary directory for each request. A body of `{reset:true, confirm:"DELETE ALL DATA"}` replaces local user data under an operation lock; an `Idempotency-Key` makes retries safe and its records survive purge.
+- **Optional Local LLM Data Assistant**: Connects strictly to a loopback OpenAI-compatible server (for example LM Studio, Ollama, or llama.cpp on `http://127.0.0.1:1234/v1`; any local port is configurable) for ChatGPT-style multi-turn Q&A with read-only DuckDB tool calling, real SSE streaming, numeric allow-list verification, and a dual-gate non-medical compliance firewall. Core analytics, charts, and deterministic summaries work without any GPU or LLM running.
 
 ---
 
@@ -73,18 +75,15 @@ uv sync --extra pdf --extra llm --extra dev
 # 2. Build the React web shell
 cd apps/web && npm ci && npm run build && cd ../..
 
-# 3. Seed synthetic multi-source demo data (Apple ZIP + Google Takeout + Renpho CSV + Lab PDF)
-uv run python scripts/seed_demo.py
-
-# 4. Launch Vitalis on http://127.0.0.1:8777
+# 3. Launch Vitalis on http://127.0.0.1:8777 (starts with zero user data)
 uv run python -m vitalis.api.main
 ```
 
-Open `http://127.0.0.1:8777` in your browser, or click **Load Synthetic Demo** directly on the Overview / Import page at any time.
+Open `http://127.0.0.1:8777` in your browser. A fresh database contains no user records and no lab results. Click **Load Sample Demo Data** on the Overview or Import page to generate and import a complete synthetic pack (Apple, Google, Renpho and six lab markers); the button asks for confirmation before replacing existing local data.
 
 ### Optional: Enable Local Conversational AI
 
-Start LM Studio, Ollama, or `llama.cpp` server on loopback (`http://127.0.0.1:1234/v1`), copy `.env.example` to `.env` if you need a custom port or model name, and restart `python -m vitalis.api.main`. The **Data Assistant** page automatically switches from deterministic offline mode to interactive multi-turn Q&A.
+Start LM Studio, Ollama, `llama.cpp`, or another OpenAI-compatible server on loopback (the default is `http://127.0.0.1:1234/v1`). Copy `.env.example` to `.env` and set `VITALIS_LMS_BASE_URL` if you use a different port, then restart `python -m vitalis.api.main`. The **Data Assistant** page automatically switches from deterministic offline mode to interactive multi-turn Q&A. Reasoning models may need a higher `max_tokens` value in the in-app LLM settings; see [`docs/local-llm-setup.md`](docs/local-llm-setup.md).
 
 ---
 
@@ -93,6 +92,7 @@ Start LM Studio, Ollama, or `llama.cpp` server on loopback (`http://127.0.0.1:12
 ```bash
 uv run ruff check . && uv run ruff format --check .
 uv run python scripts/security_review.py
+uv run python scripts/gen_api_types.py --check
 uv run pytest -q
 cd apps/web && npm run typecheck && npm run build
 ```
@@ -103,10 +103,14 @@ cd apps/web && npm run typecheck && npm run build
 | --- | --- |
 | [`src/vitalis/canonical/`](src/vitalis/canonical/) | Metric catalogue, UCUM unit registry, DuckDB schema & store, Parquet/ZIP portability |
 | [`src/vitalis/importers/`](src/vitalis/importers/) | Hardened offline file importers (Apple Health, Google Takeout, Renpho, Lab PDF, local FHIR) |
-| [`src/vitalis/analytics/`](src/vitalis/analytics/) | Deterministic descriptive statistics, trends, changepoints, outliers, associations, comparisons |
+| [`src/vitalis/analytics/`](src/vitalis/analytics/) | Deterministic descriptive statistics, trends, changepoints, outliers, associations, comparisons, and the Digital Twin morph solver |
+| [`src/vitalis/brand.py`](src/vitalis/brand.py) | Shared user-facing product and Digital Twin names |
 | [`src/vitalis/references/`](src/vitalis/references/) | Zero-network static educational reference loader & domain allowlist |
 | [`src/vitalis/llm/`](src/vitalis/llm/) | Optional loopback LLM gateway, PHI scrubber, dual-gate compliance firewall, multi-turn tool assistant |
 | [`src/vitalis/api/`](src/vitalis/api/) | FastAPI routers, CSRF/Host guard, HTML/PDF statistical summary generator |
 | [`apps/web/`](apps/web/) | React 19 + TypeScript + Tailwind v4 + ECharts 8-view web application |
-| [`examples/synthetic-exports/`](examples/synthetic-exports/) | Committed zero-PHI sample export pack for end-to-end offline testing |
+| [`examples/synthetic-exports/`](examples/synthetic-exports/) | Committed zero-PHI sample export pack for end-to-end offline testing; the demo endpoint regenerates an equivalent pack at runtime |
+| [`scripts/build_twin_asset.py`](scripts/build_twin_asset.py), [`scripts/build_twin_asset_blender.py`](scripts/build_twin_asset_blender.py), [`scripts/calibrate_twin_glb.py`](scripts/calibrate_twin_glb.py) | Offline Digital Twin asset and calibration generators (not run in CI) |
+| [`data/twin-calibration-study.json`](data/twin-calibration-study.json), [`data/twin-calibration-studio.json`](data/twin-calibration-studio.json) | Per-preset morph/waist calibration tables |
+| [`LICENSES.md`](LICENSES.md) | Asset and dependency licenses for both Digital Twin meshes |
 | [`docs/`](docs/) | Architecture, statistical methods, file formats, non-medical guardrails, local LLM setup, ADRs |

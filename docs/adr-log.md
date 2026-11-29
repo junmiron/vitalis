@@ -19,3 +19,11 @@
 ## ADR-005: Mandatory Lab Review Queue & Static Reference Catalog
 - **Decision**: Route extracted PDF lab values through an explicit pending review table (`lab_review_queue`) with unit compatibility checks, and serve educational links exclusively from `data/educational-references.yaml`.
 - **Rationale**: PDF table OCR/text parsing is inherently error-prone; requiring human review plus static allowlisted educational URLs ensures data fidelity and strict non-medical boundaries.
+
+## ADR-006: Two Digital Twin Presets with Per-Preset Calibration
+- **Decision**: Ship a procedural MIT mesh for Study and a MakeHuman-derived CC0 mesh for Studio, each with its own calibration file and 14 shared morph names. The legacy single calibration path remains a deprecated Study alias.
+- **Rationale**: Geometry-derived coefficients are mesh-specific; equal height and morph names do not make one calibration valid for two meshes. Per-preset calibration keeps morph influences meaningful and lets the two presets differ visually.
+
+## ADR-007: Fresh Demo Packs and Idempotent Reset
+- **Decision**: Generate the demo export pack in a temporary directory on each request. A confirmed reset purges user data under an operation lock, with retry records kept outside `USER_DATA_TABLES`.
+- **Rationale**: Committed fixtures can drift from the generator; generating at request time exercises the current metric mapping. Idempotency protects a destructive operation from network retries.

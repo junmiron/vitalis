@@ -9,9 +9,12 @@ If you want ChatGPT-style conversational exploration backed by read-only databas
 1. Start your local runtime server on loopback:
    - **LM Studio**: Load an instruction-tuned tool-calling model and enable the local server on `http://127.0.0.1:1234/v1`.
    - **Ollama**: Set `VITALIS_LMS_BASE_URL=http://127.0.0.1:11434/v1` in your `.env`.
-   - **llama.cpp (`llama-server`)**: Bind `--host 127.0.0.1 --port 1234` with OpenAI-compatible tool support.
+   - **llama.cpp or another OpenAI-compatible runtime**: Bind it to loopback on any port, for example `http://127.0.0.1:8080/v1`.
 2. Copy `.env.example` to `.env` and keep `VITALIS_LMS_BASE_URL` pointed at loopback (non-loopback hosts are rejected by `Settings` and `ensure_loopback_url`).
-3. Configure model aliases and fallback rules in `configs/models.yaml` (`auto_fallback_to_first_loaded: true` automatically selects the currently loaded local model).
+3. Configure model aliases and fallback rules in `configs/models.yaml` (`auto_fallback_to_first_loaded: true` selects the first model returned by `GET /v1/models`). Use the exact id reported by that endpoint; a display name or filename may be rejected as `model_not_found`. For example, the tested local runtime reported `Inkling 2 Mini`, not `Inkling-2-Mini-NVFP4-MX8`.
+4. Open the **Data Assistant** page and use **Configure Local LLM** to set the model and `max_tokens`. Reasoning models spend tokens on internal reasoning and can return an empty `content` at low limits; 1800–4096 tokens is a practical range.
+
+Experimental AI Research Preview requires explicit consent and a reachable LLM. It runs an isolated multi-call loop and returns hypotheses with a speculative notice; it is never a deterministic masquerade. Standard Mode remains available with no server running.
 
 ## Privacy & Runtime Guarantees
 

@@ -31,3 +31,7 @@ When Gate 2 rejects a model output or when no local LLM server is running, Vital
 ## Static Educational References (`vitalis.references`)
 
 Educational context links come exclusively from the static YAML catalog (`data/educational-references.yaml`) indexed by `metric_id` and `method_id`. Every URL is pinned to curated public-health and scientific domains (`medlineplus.gov`, `nih.gov`, `ncbi.nlm.nih.gov`, `pubmed.ncbi.nlm.nih.gov`, `cdc.gov`, `nhs.uk`, `openmd.com`, `doi.org`).
+
+## Digital Twin Boundary
+
+The Digital Twin renders an illustrative shape from recorded body-composition data. Regional fat and muscle splits and morph deltas are fixed visualisation heuristics, not measurements. The twin output, morph values, and appearance profile are not sent to the LLM and are never added to archive exports. The UI states that the result is not a medical image, diagnosis, or health assessment and that a qualified healthcare professional should interpret medical questions.

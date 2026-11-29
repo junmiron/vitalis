@@ -4,7 +4,7 @@ Vitalis v2 is an **offline-first, non-medical personal data exploration platform
 
 ## Design Principles
 
-1. **Offline File Exports Only**: Data enters exclusively from local user-exported files (Apple Health XML/ZIP, Google Takeout / Health Connect ZIP/JSON/CSV, Renpho scale CSV, local Lab PDF reports, local FHIR R4/R5 Bundles, or manual entry) and synthetic demo fixtures (`examples/synthetic-exports/`). There are no cloud vendor OAuth flows, webhooks, or external API sync jobs.
+1. **Offline File Exports Only**: Data enters exclusively from local user-exported files (Apple Health XML/ZIP, Google Takeout / Health Connect ZIP/JSON/CSV, Renpho scale CSV, local Lab PDF reports, local FHIR R4/R5 Bundles, or manual entry) and synthetic demo fixtures (`examples/synthetic-exports/`). The demo endpoint regenerates an equivalent zero-PHI pack in a temporary directory on each request instead of relying on the committed files. There are no cloud vendor OAuth flows, webhooks, or external API sync jobs.
 2. **Single Embedded DuckDB Store**: All canonical observations, lab panels, import provenance, quarantine items, lab review items, cached analysis snapshots, and SHA-256 hash-chained audit logs live inside a single local DuckDB file (`var/vitalis.duckdb`).
 3. **Clean Package Layering**: Backend modules follow a strict acyclic dependency structure verified in CI by AST tests:
 
@@ -32,9 +32,10 @@ flowchart TD
 
 - `obs_numeric`: Daily or sub-daily observations stored alongside UCUM canonical units (`to_canonical_value`, `convert`).
 - `source_precedence` & `obs_numeric_preferred`: SQL view using `QUALIFY ROW_NUMBER()` per `(metric_id, ts)` so higher-precedence sources (e.g., lab reports or primary wearables) take display priority without discarding raw provenance rows.
-- `lab_review_queue` & `lab_observation`: Extracted PDF lab rows remain in `pending` state until explicitly reviewed and confirmed by the user.
+- `lab_review_queue` & `lab_observation`: Extracted PDF lab rows remain in `pending` state until explicitly reviewed and confirmed by the user. `reported_at` is kept as raw text in the queue and normalized once in Python, so date-only, naive, `Z`, and offset-bearing values are handled consistently.
 - `analysis_snapshot`: Cached `EvidencePacket` JSON snapshots keyed by window and timestamp so repeated dashboard views avoid unnecessary recomputation.
 - `audit_log`: Append-only table chaining `prev_hash` -> `row_hash` via SHA-256 for tamper detection (`/v1/audit/verify`).
+- `demo_idempotency`: Stores reset responses outside `USER_DATA_TABLES` so a purge cannot erase retry state.
 - `portability.py`: Portable ZIP/Parquet export and atomic restore with Zip-Slip and decompression-ratio guards.
 
 ## Digital Twin (`vitalis.analytics.body_model`)
