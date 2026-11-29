@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     data_dir: Path = Path("./var")
     db_path: Path | None = None
     catalog_path: Path = Path("./data/metrics-catalog.csv")
+    twin_calibration_path: Path = Path("./data/twin-calibration.json")
+    twin_calibration_study_path: Path = Path("./data/twin-calibration-study.json")
+    twin_calibration_studio_path: Path = Path("./data/twin-calibration-studio.json")
     loinc_seed_path: Path = Path("./data/loinc-seed.csv")
     references_path: Path = Path("./data/educational-references.yaml")
     models_config: Path = Path("./configs/models.yaml")
@@ -65,6 +68,9 @@ class Settings(BaseSettings):
     @field_validator(
         "data_dir",
         "catalog_path",
+        "twin_calibration_path",
+        "twin_calibration_study_path",
+        "twin_calibration_studio_path",
         "loinc_seed_path",
         "references_path",
         "models_config",
@@ -78,6 +84,9 @@ class Settings(BaseSettings):
             defaults = {
                 "data_dir": "./var",
                 "catalog_path": "./data/metrics-catalog.csv",
+                "twin_calibration_path": "./data/twin-calibration.json",
+                "twin_calibration_study_path": "./data/twin-calibration-study.json",
+                "twin_calibration_studio_path": "./data/twin-calibration-studio.json",
                 "loinc_seed_path": "./data/loinc-seed.csv",
                 "references_path": "./data/educational-references.yaml",
                 "models_config": "./configs/models.yaml",
@@ -90,6 +99,9 @@ class Settings(BaseSettings):
     @field_validator(
         "data_dir",
         "catalog_path",
+        "twin_calibration_path",
+        "twin_calibration_study_path",
+        "twin_calibration_studio_path",
         "loinc_seed_path",
         "references_path",
         "models_config",

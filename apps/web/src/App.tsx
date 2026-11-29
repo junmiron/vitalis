@@ -1,5 +1,5 @@
 import { Suspense, lazy } from 'react';
-import { Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes } from 'react-router-dom';
 import { Loading } from './components/Feedback';
 import { Layout } from './components/Layout';
 
@@ -12,6 +12,7 @@ const DataAssistantPage = lazy(() =>
   import('./pages/DataAssistantPage').then((m) => ({ default: m.DataAssistantPage })),
 );
 const QualityPage = lazy(() => import('./pages/QualityPage').then((m) => ({ default: m.QualityPage })));
+const TwinPage = lazy(() => import('./pages/TwinPage').then((m) => ({ default: m.TwinPage })));
 const PrivacyPage = lazy(() => import('./pages/PrivacyPage').then((m) => ({ default: m.PrivacyPage })));
 
 export default function App() {
@@ -26,6 +27,8 @@ export default function App() {
           <Route path="/import" element={<ImportPage />} />
           <Route path="/assistant" element={<DataAssistantPage />} />
           <Route path="/quality" element={<QualityPage />} />
+          <Route path="/twin" element={<TwinPage />} />
+          <Route path="/digital-twin" element={<Navigate to="/twin" replace />} />
           <Route path="/privacy" element={<PrivacyPage />} />
           <Route path="*" element={<OverviewPage />} />
         </Routes>

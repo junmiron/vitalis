@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from datetime import datetime
+from datetime import UTC, date, datetime
 
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 
@@ -87,6 +87,30 @@ def list_lab_review(request: Request, status: str = "pending") -> list[dict[str,
     return state_of(request).store.list_lab_extractions(status=status)
 
 
+def _normalize_reported_at(value: object) -> tuple[datetime | None, str | None]:
+    """Normalize a stored or patched timestamp once, in Python only."""
+    if value is None:
+        return None, "no reported date"
+    if isinstance(value, datetime):
+        return (
+            value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC),
+            None,
+        )
+    if isinstance(value, date):
+        return datetime(value.year, value.month, value.day, tzinfo=UTC), None
+    if not isinstance(value, str) or not value.strip():
+        return None, "no reported date"
+    text = value.strip().replace("Z", "+00:00")
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        return None, "invalid reported date"
+    return (
+        parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed.astimezone(UTC),
+        None,
+    )
+
+
 def _build_confirmed_observation(
     row: dict[str, object], patch: LabResolveRequest, catalog: Catalog
 ) -> tuple[LabObservation | None, str | None]:
@@ -105,13 +129,9 @@ def _build_confirmed_observation(
         # Refuse confirmation when unit conversion failed unless the user enters a canonical patch value
         return None, "unit conversion failed; supply canonical value in review"
 
-    raw_ts = patch.reported_at or row.get("reported_at")
-    if not isinstance(raw_ts, str) or not raw_ts:
-        return None, "no reported date"
-    try:
-        reported_at = datetime.fromisoformat(raw_ts)
-    except ValueError:
-        return None, "invalid reported date"
+    reported_at, problem = _normalize_reported_at(patch.reported_at or row.get("reported_at"))
+    if problem is not None:
+        return None, problem
 
     return (
         LabObservation(

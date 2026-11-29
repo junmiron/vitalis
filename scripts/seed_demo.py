@@ -29,7 +29,7 @@ def seed_database(
 ) -> dict[str, int]:
     catalog = load_catalog(catalog_path)
     if generate_examples or not (examples_dir / "apple_health_export.zip").is_file():
-        files = build_synthetic_export_pack(examples_dir)
+        files = build_synthetic_export_pack(examples_dir, catalog=catalog)
     else:
         files = {
             "apple_export": examples_dir / "apple_health_export.zip",

@@ -17,7 +17,28 @@ from xml.sax.saxutils import escape
 
 import numpy as np
 
-from vitalis.canonical import LabObservation, Observation
+from vitalis.canonical import Catalog, LabObservation, Observation, load_catalog
+
+BODY_COMPOSITION_IDS = (
+    "height.cm",
+    "waist.circumference",
+    "bmi",
+    "body.fat_mass.kg",
+    "body.lean.kg",
+    "body.water.pct",
+    "body.water_mass.kg",
+    "body.visceral.fat",
+    "bone.mass.kg",
+    "body.total_muscle.kg",
+    "body.protein_mass.kg",
+    "body.protein.pct",
+    "body.subcutaneous_fat.pct",
+    "metabolic.age.years",
+    "body.muscle.pct",
+    "body.skeletal_muscle.pct",
+    "body.bone.pct",
+    "bmr",
+)
 
 TZ = UTC
 
@@ -42,19 +63,12 @@ class SyntheticDataset:
     def days(self) -> list[date]:
         return [self.start_day + timedelta(days=i) for i in range(self.n_days)]
 
-    def observations(self, *, source_system: str = "synthetic") -> list[Observation]:
-        units = {
-            "hr.resting": "/min",
-            "hrv.rmssd": "ms",
-            "vo2max.est": "mL/min/kg",
-            "sleep.duration_total": "h",
-            "steps.total": "{steps}",
-            "energy.active.kcal": "kcal",
-            "weight.kg": "kg",
-            "body.muscle.kg": "kg",
-            "body.fat.pct": "%",
-            "spo2.night_min": "%",
-        }
+    def observations(
+        self, *, source_system: str = "synthetic", catalog: Catalog | None = None
+    ) -> list[Observation]:
+        catalog = catalog or load_catalog(
+            Path(__file__).resolve().parents[3] / "data" / "metrics-catalog.csv"
+        )
         out: list[Observation] = []
         for metric_id, points in self.series.items():
             for ts, value in points:
@@ -63,7 +77,7 @@ class SyntheticDataset:
                         metric_id=metric_id,
                         ts=ts,
                         value=float(value),
-                        unit=units.get(metric_id, "score"),
+                        unit=catalog.get(metric_id).ucum_unit if metric_id in catalog else "score",
                         granularity="day",
                         source_system=source_system,
                     )
@@ -158,6 +172,40 @@ def generate_synthetic_dataset(
     ds.series["body.fat.pct"] = fat_pts
     ds.series["body.muscle.kg"] = muscle_pts
 
+    # Coherent derived body-composition series for the remaining mapped scale metrics.
+    composition: dict[str, list[tuple[datetime, float]]] = {mid: [] for mid in BODY_COMPOSITION_IDS}
+    for (ts, weight), (_, fat_pct), (_, skeletal) in zip(w_pts, fat_pts, muscle_pts, strict=True):
+        fat_mass = weight * fat_pct / 100.0
+        lean = weight - fat_mass
+        water_pct = 55.0 + 0.3 * rng.normal()
+        water_mass = weight * water_pct / 100.0
+        bone_mass = weight * 0.041
+        total_muscle = skeletal * 1.5
+        protein_mass = lean * 0.27
+        values = {
+            "height.cm": 175.0,
+            "waist.circumference": 82.0 + 0.4 * rng.normal(),
+            "bmi": weight / (1.75**2),
+            "body.fat_mass.kg": fat_mass,
+            "body.lean.kg": lean,
+            "body.water.pct": water_pct,
+            "body.water_mass.kg": water_mass,
+            "body.visceral.fat": 7.0 + 0.2 * rng.normal(),
+            "bone.mass.kg": bone_mass,
+            "body.total_muscle.kg": total_muscle,
+            "body.protein_mass.kg": protein_mass,
+            "body.protein.pct": protein_mass / weight * 100.0,
+            "body.subcutaneous_fat.pct": fat_pct * 0.8,
+            "metabolic.age.years": 36.0 + 0.2 * rng.normal(),
+            "body.muscle.pct": total_muscle / weight * 100.0,
+            "body.skeletal_muscle.pct": skeletal / weight * 100.0,
+            "body.bone.pct": bone_mass / weight * 100.0,
+            "bmr": 1600.0 + 4.0 * weight,
+        }
+        for metric_id, value in values.items():
+            composition[metric_id].append((ts, round(float(value), 3)))
+    ds.series.update(composition)
+
     # SpO2 with one synthetic outlier point
     spo2_idx = int(n_days * 0.38)
     spo2_pts = []
@@ -241,8 +289,36 @@ def generate_synthetic_dataset(
     return ds
 
 
-def build_synthetic_export_pack(output_dir: str | Path, *, n_days: int = 120) -> dict[str, Path]:
-    """Write a <200 KB zero-PHI synthetic export pack for Apple, Google, Renpho, and Lab PDF."""
+RENPHO_HEADERS = {
+    "weight.kg": "Weight(kg)",
+    "bmi": "BMI",
+    "body.fat.pct": "Body Fat(%)",
+    "body.fat_mass.kg": "Fat Mass(kg)",
+    "body.muscle.pct": "Muscle Percentage(%)",
+    "body.muscle.kg": "Skeletal Muscle Mass(kg)",
+    "body.skeletal_muscle.pct": "Skeletal Muscle(%)",
+    "body.total_muscle.kg": "Muscle Mass(kg)",
+    "body.bone.pct": "Bone Mass(%)",
+    "bone.mass.kg": "Bone Mass(kg)",
+    "body.protein.pct": "Protein(%)",
+    "body.protein_mass.kg": "Protein Mass(kg)",
+    "body.water.pct": "Body Water(%)",
+    "body.water_mass.kg": "Body Water Mass(kg)",
+    "body.lean.kg": "Fat-Free Body Weight(kg)",
+    "body.subcutaneous_fat.pct": "Subcutaneous Fat(%)",
+    "body.visceral.fat": "Visceral Fat",
+    "bmr": "BMR(kcal)",
+    "metabolic.age.years": "Metabolic Age",
+}
+
+
+def build_synthetic_export_pack(
+    output_dir: str | Path, *, n_days: int = 120, catalog: Catalog | None = None
+) -> dict[str, Path]:
+    """Write a zero-PHI synthetic export pack using catalog-derived units."""
+    catalog = catalog or load_catalog(
+        Path(__file__).resolve().parents[3] / "data" / "metrics-catalog.csv"
+    )
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
     ds = generate_synthetic_dataset(n_days=n_days, start_day=date(2026, 7, 25), seed=42)
@@ -256,6 +332,16 @@ def build_synthetic_export_pack(output_dir: str | Path, *, n_days: int = 120) ->
         "vo2max.est": ("HKQuantityTypeIdentifierVO2Max", "mL/min/kg"),
         "spo2.night_min": ("HKQuantityTypeIdentifierOxygenSaturation", "%"),
     }
+    for mid, hk_type in (
+        ("height.cm", "HKQuantityTypeIdentifierHeight"),
+        ("waist.circumference", "HKQuantityTypeIdentifierWaistCircumference"),
+    ):
+        for ts, val in ds.series.get(mid, []):
+            stamp = ts.strftime("%Y-%m-%d %H:%M:%S +0000")
+            apple_lines.append(
+                f'  <Record type="{hk_type}" startDate="{stamp}" endDate="{stamp}" '
+                f'value="{val}" unit="{catalog.get(mid).ucum_unit}" sourceName="Synthetic Watch"/>'
+            )
     for mid, (hk_type, unit) in hk_map.items():
         for ts, val in ds.series.get(mid, []):
             stamp = ts.strftime("%Y-%m-%d %H:%M:%S +0000")
@@ -289,23 +375,20 @@ def build_synthetic_export_pack(output_dir: str | Path, *, n_days: int = 120) ->
     with zipfile.ZipFile(google_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("Takeout/Fit/daily_metrics.json", json.dumps({"records": records}, indent=2))
 
-    # 3. Renpho CSV (Weight, Body Fat %, Skeletal Muscle)
+    # 3. Renpho CSV with every importer-mapped body-composition column.
     renpho_path = out / "renpho_scale.csv"
     buf = io.StringIO()
     writer = csv.writer(buf)
-    writer.writerow(["Date", "Time", "Weight(kg)", "Body Fat(%)", "Skeletal Muscle Mass(kg)"])
-    fat_map = {ts.date(): val for ts, val in ds.series.get("body.fat.pct", [])}
-    mus_map = {ts.date(): val for ts, val in ds.series.get("body.muscle.kg", [])}
-    for ts, weight in ds.series.get("weight.kg", []):
-        d = ts.date()
+    headers = ["Date", "Time", *RENPHO_HEADERS.values()]
+    writer.writerow(headers)
+    values_by_day: dict[date, dict[str, float]] = {}
+    for metric_id in RENPHO_HEADERS:
+        for ts, value in ds.series.get(metric_id, []):
+            values_by_day.setdefault(ts.date(), {})[metric_id] = value
+    for day in sorted(values_by_day):
+        values = values_by_day[day]
         writer.writerow(
-            [
-                d.strftime("%Y-%m-%d"),
-                "07:30:00",
-                weight,
-                fat_map.get(d, ""),
-                mus_map.get(d, ""),
-            ]
+            [day.strftime("%Y-%m-%d"), "07:30:00", *(values.get(mid, "") for mid in RENPHO_HEADERS)]
         )
     renpho_path.write_text(buf.getvalue(), encoding="utf-8")
 

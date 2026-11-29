@@ -4,6 +4,7 @@ import { api, type MetricBrief, type OverviewResponse, type SummaryEnvelope } fr
 import { EmptyState, ErrorNote, Loading, formatMetricLabel } from '../components/Feedback';
 import { useI18n } from '../i18n/LanguageProvider';
 import { formatNumber } from '../lib/format';
+import { loadDemoWithConfirmation } from '../demo';
 
 type TrendSortKey = 'metric_id' | 'verdict' | 'slope_per_30d' | 'mk_pvalue' | 'coverage';
 
@@ -50,7 +51,7 @@ export function OverviewPage() {
     setDemoBusy(true);
     setError(null);
     try {
-      await api.loadDemo();
+      if (!(await loadDemoWithConfirmation())) return;
       await loadOverview();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Demo load failed');

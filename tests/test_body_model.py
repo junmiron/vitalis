@@ -1,0 +1,196 @@
+"""Digital Twin morph solve: deterministic, mass-conserving, non-medical visualisation."""
+
+from __future__ import annotations
+
+from dataclasses import FrozenInstanceError
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+from vitalis.analytics.body_model import (
+    ALL_MORPH_NAMES,
+    TwinCalibration,
+    TwinInput,
+    build_point,
+    downsample_points,
+    load_twin_calibration,
+    solve_morphs,
+)
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+FIXTURE = REPO_ROOT / "data" / "twin-calibration.json"
+CALIBRATION = load_twin_calibration(FIXTURE)
+REFERENCE = CALIBRATION.reference
+
+
+def subject(**overrides: object) -> TwinInput:
+    values: dict[str, object] = {
+        "day": date(2026, 8, 10),
+        "height_cm": REFERENCE.height_cm,
+        "weight_kg": REFERENCE.weight_kg,
+        "fat_mass_kg": REFERENCE.fat_mass_kg,
+        "muscle_kg": REFERENCE.muscle_kg,
+        "bmi": 22.9,
+        "body_fat_pct": 18.0,
+        "visceral_fat": 6.0,
+        "waist_cm": None,
+        "source_system": "renpho_csv",
+        "mixed_source": False,
+        "estimated": (),
+    }
+    values.update(overrides)
+    return TwinInput(**values)  # type: ignore[arg-type]
+
+
+def test_calibration_fixture_is_complete() -> None:
+    calibration = load_twin_calibration(FIXTURE)
+    assert set(calibration.shape_keys) == set(ALL_MORPH_NAMES)
+    assert sum(calibration.fat_fractions.values()) == pytest.approx(1.0)
+    assert sum(calibration.muscle_fractions.values()) == pytest.approx(1.0)
+    assert all(
+        key.kg_per_unit > 0 for name, key in calibration.shape_keys.items() if name != "waist_taper"
+    )
+    assert calibration.shape_keys["waist_taper"].kg_per_unit == 0.0
+    assert calibration.shape_keys["waist_taper"].waist_cm_per_unit < 0
+    assert calibration.waist_per_unit != 0
+
+
+def test_fat_influences_conserve_recorded_fat_mass_at_reference_height() -> None:
+    calibration = load_twin_calibration(FIXTURE)
+    delta_kg = 0.4 * min(
+        calibration.shape_keys[name].kg_per_unit / fraction
+        for name, fraction in calibration.fat_fractions.items()
+    )
+    result = solve_morphs(subject(fat_mass_kg=REFERENCE.fat_mass_kg + delta_kg), calibration)
+    added = sum(
+        result.morphs[name] * calibration.shape_keys[name].kg_per_unit
+        for name in calibration.fat_fractions
+    )
+    assert added == pytest.approx(delta_kg, abs=0.01)
+
+
+def test_muscle_influences_conserve_recorded_muscle_mass() -> None:
+    calibration = load_twin_calibration(FIXTURE)
+    delta_kg = 0.4 * min(
+        calibration.shape_keys[name].kg_per_unit / fraction
+        for name, fraction in calibration.muscle_fractions.items()
+    )
+    result = solve_morphs(subject(muscle_kg=REFERENCE.muscle_kg + delta_kg), calibration)
+    added = sum(
+        result.morphs[name] * calibration.shape_keys[name].kg_per_unit
+        for name in calibration.muscle_fractions
+    )
+    assert added == pytest.approx(delta_kg, abs=0.01)
+
+
+def test_abdominal_influence_rises_with_body_fat_without_waist() -> None:
+    calibration = load_twin_calibration(FIXTURE)
+    low = solve_morphs(subject(fat_mass_kg=10.0), calibration)
+    high = solve_morphs(subject(fat_mass_kg=18.0), calibration)
+    assert high.morphs["fat_abdomen"] > low.morphs["fat_abdomen"]
+
+
+def test_recorded_waist_moves_only_waist_taper() -> None:
+    calibration = load_twin_calibration(FIXTURE)
+    no_waist = solve_morphs(subject(), calibration)
+    with_waist = solve_morphs(subject(waist_cm=70.0), calibration)
+    assert with_waist.morphs["fat_abdomen"] == no_waist.morphs["fat_abdomen"]
+    assert with_waist.morphs["waist_taper"] != no_waist.morphs["waist_taper"]
+
+
+def test_absent_waist_is_not_fabricated() -> None:
+    calibration = load_twin_calibration(FIXTURE)
+    point = build_point(subject(), calibration)
+    assert point.inputs["waist_cm"] is None
+    assert point.morphs["waist_taper"] == 0.0
+    assert "waist_cm" not in point.estimated
+
+
+def test_height_normalisation_prevents_taller_body_reading_as_fatter() -> None:
+    calibration = load_twin_calibration(FIXTURE)
+    short = solve_morphs(subject(height_cm=150.0, fat_mass_kg=18.0), calibration)
+    tall = solve_morphs(subject(height_cm=200.0, fat_mass_kg=18.0), calibration)
+    assert short.morphs["fat_abdomen"] > tall.morphs["fat_abdomen"]
+
+
+def test_clamped_model_is_flagged_as_approximate() -> None:
+    calibration = load_twin_calibration(FIXTURE)
+    assert not solve_morphs(subject(), calibration).model_approximate
+    extreme = solve_morphs(subject(fat_mass_kg=120.0), calibration)
+    assert extreme.model_approximate
+    assert all(-1.0 <= value <= 1.0 for value in extreme.morphs.values())
+
+
+def test_solve_is_deterministic() -> None:
+    calibration = load_twin_calibration(FIXTURE)
+    assert solve_morphs(subject(), calibration) == solve_morphs(subject(), calibration)
+
+
+def test_downsample_keeps_first_last_and_respects_cap() -> None:
+    calibration = load_twin_calibration(FIXTURE)
+    from datetime import timedelta
+
+    points = [
+        build_point(
+            subject(day=date(2026, 1, 1) + timedelta(days=index)),
+            calibration,
+        )
+        for index in range(100)
+    ]
+    reduced = downsample_points(points, 7)
+    assert len(reduced) == 7
+    assert reduced[0] == points[0]
+    assert reduced[-1] == points[-1]
+
+
+def test_calibration_rejects_incomplete_shape_table(tmp_path: Path) -> None:
+    raw = FIXTURE.read_text(encoding="utf-8")
+    broken = raw.replace('"name": "waist_taper"', '"name": "removed"')
+    path = tmp_path / "calibration.json"
+    path.write_text(broken, encoding="utf-8")
+    with pytest.raises(ValueError, match="shape keys"):
+        load_twin_calibration(path)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("waist_per_unit", 0.0),
+        ("waist_per_unit", float("nan")),
+        ("waist_per_unit", 1.4),
+        ("waist_ring_height_fraction", 0.0),
+        ("waist_ring_height_fraction", float("inf")),
+    ],
+)
+def test_calibration_rejects_invalid_numeric_values(
+    tmp_path: Path, field: str, value: float
+) -> None:
+    import json
+
+    raw = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    raw[field] = value
+    path = tmp_path / "calibration.json"
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    with pytest.raises(ValueError):
+        load_twin_calibration(path)
+
+
+def test_calibration_rejects_zero_tissue_kg_per_unit(tmp_path: Path) -> None:
+    import json
+
+    raw = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    for key in raw["shape_keys"]:
+        if key["tissue"] in {"fat", "muscle"}:
+            key["kg_per_unit"] = 0.0
+    path = tmp_path / "calibration.json"
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    with pytest.raises(ValueError):
+        load_twin_calibration(path)
+
+
+def test_calibration_dataclass_is_frozen() -> None:
+    calibration = load_twin_calibration(FIXTURE)
+    assert isinstance(calibration, TwinCalibration)
+    with pytest.raises(FrozenInstanceError):
+        calibration.waist_per_unit = 2.0  # type: ignore[misc]

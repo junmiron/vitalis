@@ -1,5 +1,6 @@
 import type {
   AssistantChatRequest,
+  BodyModelResponse,
   AssistantChatResponse,
   ChangePointRow,
   ConnectorInfo,
@@ -30,6 +31,7 @@ export type {
   AssistantChart,
   AssistantChartSeries,
   AssistantChatRequest,
+  BodyModelResponse,
   AssistantChatResponse,
   ChangePointRow,
   ComplianceAuditOut,
@@ -57,6 +59,8 @@ export type {
   SeriesPointRow,
   SeriesResponse,
   TrendRow,
+  TwinInputsOut,
+  TwinPointRow,
 } from './schema.generated';
 
 export class ApiError extends Error {
@@ -206,6 +210,16 @@ export const api = {
     ),
   quality: (windowDays = 90, signal?: AbortSignal) =>
     request<QualityRow[]>(`/v1/analytics/quality?window_days=${windowDays}`, { signal }),
+  bodyModel: (
+    preset: 'study' | 'studio' = 'study',
+    windowDays = 3650,
+    maxPoints = 400,
+    signal?: AbortSignal,
+  ) =>
+    request<BodyModelResponse>(
+      `/v1/analytics/body-model?preset=${preset}&window_days=${windowDays}&max_points=${maxPoints}`,
+      { signal },
+    ),
   referenceFor: (topicId: string, lang: 'en' | 'es', signal?: AbortSignal) =>
     request<{
       topic_id: string;
@@ -219,7 +233,16 @@ export const api = {
     request<Array<Record<string, unknown>>>('/v1/imports/history', { signal }),
   quarantine: (signal?: AbortSignal) =>
     request<Array<Record<string, unknown>>>('/v1/imports/quarantine', { signal }),
-  loadDemo: () => request<Record<string, unknown>>('/v1/imports/demo', { method: 'POST' }, true),
+  loadDemo: (reset = false, confirm?: 'DELETE ALL DATA') =>
+    request<Record<string, unknown>>(
+      '/v1/imports/demo',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(reset ? { reset: true, confirm } : {}),
+      },
+      true,
+    ),
   uploadImport: (sourceId: string, file: File) => {
     const fd = new FormData();
     fd.append('file', file);

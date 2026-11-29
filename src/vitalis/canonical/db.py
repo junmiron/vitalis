@@ -531,12 +531,9 @@ class DuckDBStore:
             placeholders = ", ".join("?" for _ in metric_ids)
             clauses.append(f"metric_id IN ({placeholders})")
             params.extend(metric_ids)
-        if as_of_day is not None:
-            clauses.append("CAST(reported_at AT TIME ZONE 'UTC' AS DATE) <= ?")
-            params.append(as_of_day)
         sql = (
             "SELECT lab_id, metric_id, panel, report_id, value, unit, ref_low, ref_high, "
-            "ref_text, method, flag_raw, CAST(reported_at AT TIME ZONE 'UTC' AS TIMESTAMP) AS reported_at "
+            "ref_text, method, flag_raw, reported_at "
             f"FROM lab_observation WHERE {' AND '.join(clauses)} ORDER BY reported_at, metric_id"
         )
         cur = self.cursor()
@@ -546,6 +543,9 @@ class DuckDBStore:
             cur.close()
         if not df.empty:
             df["reported_at"] = pd.to_datetime(df["reported_at"], utc=True)
+            if as_of_day is not None:
+                cutoff = pd.Timestamp(as_of_day, tzinfo=UTC)
+                df = df[df["reported_at"] <= cutoff].reset_index(drop=True)
         return df
 
     def add_lab_extractions(self, report_id: str, rows: Sequence[dict[str, Any]]) -> list[int]:
@@ -611,7 +611,7 @@ class DuckDBStore:
             "SELECT review_id, report_id, page, panel, marker_raw, value_raw, unit_raw, "
             "source_line, metric_id, value_parsed, value_canonical, unit_canonical, "
             "ref_low, ref_high, ref_text, flag_raw, extract_confidence, mapping_confidence, "
-            "reasons_json, CAST(reported_at AT TIME ZONE 'UTC' AS TIMESTAMP), status, "
+            "reasons_json, reported_at, status, "
             "CAST(created_at AT TIME ZONE 'UTC' AS TIMESTAMP), "
             "CAST(resolved_at AT TIME ZONE 'UTC' AS TIMESTAMP) "
             f"FROM lab_review_queue WHERE {' AND '.join(clauses)} ORDER BY review_id"
@@ -648,7 +648,9 @@ class DuckDBStore:
                     "extract_confidence": float(r[16]),
                     "mapping_confidence": r[17],
                     "reasons": reasons,
-                    "reported_at": None if r[19] is None else _utc_ts(r[19]),
+                    "reported_at": r[19]
+                    if isinstance(r[19], str) or r[19] is None
+                    else _utc_ts(r[19]).isoformat(),
                     "status": r[20],
                     "created_at": None if r[21] is None else _utc_ts(r[21]),
                     "resolved_at": None if r[22] is None else _utc_ts(r[22]),
@@ -992,6 +994,44 @@ class DuckDBStore:
         }
 
     # ------------------------------------------------------------------ purge
+
+    def get_demo_idempotency(self, key: str) -> dict[str, Any] | None:
+        cur = self.cursor()
+        try:
+            row = cur.execute(
+                "SELECT request_hash, status, response_json, operation_id "
+                "FROM demo_idempotency WHERE source_id = ? AND input_name = ?",
+                ["demo_reset", key],
+            ).fetchone()
+        finally:
+            cur.close()
+        if row is None:
+            return None
+        return {
+            "request_hash": str(row[0]),
+            "status": str(row[1]),
+            "response_json": str(row[2]),
+            "operation_id": str(row[3]),
+        }
+
+    def save_demo_idempotency(
+        self, key: str, request_hash: str, response: dict[str, Any], operation_id: str
+    ) -> None:
+        with self._lock:
+            self._conn.execute(
+                "INSERT OR REPLACE INTO demo_idempotency "
+                "(source_id, input_name, request_hash, status, response_json, operation_id, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                [
+                    "demo_reset",
+                    key,
+                    request_hash,
+                    "ok",
+                    json.dumps(response, ensure_ascii=False),
+                    operation_id,
+                    _utc_ts(),
+                ],
+            )
 
     def purge_all(self) -> dict[str, int]:
         """Delete all user data across every non-reference DuckDB table atomically."""

@@ -99,6 +99,7 @@ const PAGE_TITLES: Record<string, StringKey> = {
   '/import': 'navImport',
   '/assistant': 'navAssistant',
   '/quality': 'navQuality',
+  '/twin': 'navTwin',
   '/privacy': 'navPrivacy',
 };
 
@@ -154,6 +155,7 @@ export function Layout({ children }: { children: ReactNode }) {
     { to: '/compare', labelKey: 'navCompare' },
     { to: '/labs', labelKey: 'navLabs' },
     { to: '/assistant', labelKey: 'navAssistant' },
+    { to: '/twin', labelKey: 'navTwin' },
   ];
 
   const manageItems: Array<{ to: string; labelKey: StringKey }> = [

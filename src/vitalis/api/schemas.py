@@ -352,3 +352,54 @@ class PurgeRequest(BaseModel):
 class PurgeResponse(BaseModel):
     status: Literal["ok"] = "ok"
     deleted: dict[str, int] = Field(default_factory=dict)
+
+
+class DemoLoadRequest(BaseModel):
+    reset: bool = False
+    confirm: Literal["DELETE ALL DATA"] | None = None
+
+
+class TwinInputsOut(BaseModel):
+    height_cm: float
+    weight_kg: float
+    body_fat_pct: float | None = None
+    fat_mass_kg: float
+    muscle_kg: float
+    bmi: float | None = None
+    visceral_fat: float | None = None
+    waist_cm: float | None = None
+    source_system: str
+    mixed_source: bool = False
+
+
+class TwinPointRow(BaseModel):
+    date: date
+    inputs: TwinInputsOut
+    morphs: dict[str, float]
+    estimated: list[str] = Field(default_factory=list)
+    model_approximate: bool = False
+
+
+class TwinCoverage(BaseModel):
+    dates: int
+    weight: float
+    body_fat: float
+
+
+class TwinReferenceOut(BaseModel):
+    height_cm: float
+    weight_kg: float
+    fat_mass_kg: float
+    lean_mass_kg: float
+    muscle_kg: float
+    waist_cm: float
+
+
+class BodyModelResponse(BaseModel):
+    window_days: int
+    preset: Literal["study", "studio"] = "study"
+    preset_default: Literal["study", "studio"] = "study"
+    fixture: bool = False
+    reference: TwinReferenceOut
+    coverage: TwinCoverage
+    points: list[TwinPointRow] = Field(default_factory=list)

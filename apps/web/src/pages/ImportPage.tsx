@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { api, type ConnectorInfo, type ImportResponse, type MetricBrief } from '../api/client';
 import { EmptyState, ErrorNote, Loading, formatMetricLabel } from '../components/Feedback';
 import { useI18n } from '../i18n/LanguageProvider';
+import { loadDemoWithConfirmation } from '../demo';
 
 function localDatetimeValue(): string {
   const now = new Date();
@@ -90,7 +91,7 @@ export function ImportPage() {
     setError(null);
     setNotice(null);
     try {
-      await api.loadDemo();
+      if (!(await loadDemoWithConfirmation())) return;
       setNotice(t('demoLoadedNotice'));
       await refresh();
     } catch (err) {

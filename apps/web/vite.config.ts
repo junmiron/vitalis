@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
+  assetsInclude: ['**/*.glb'],
   plugins: [react(), tailwindcss()],
   server: {
     port: 5173,
@@ -19,6 +20,7 @@ export default defineConfig({
       output: {
         manualChunks: {
           'react-vendor': ['react', 'react-dom', 'react-router-dom'],
+          'three-vendor': ['three'],
           'echarts-core': ['echarts/core', 'echarts/renderers'],
           'echarts-charts': ['echarts/charts'],
           'echarts-components': ['echarts/components'],

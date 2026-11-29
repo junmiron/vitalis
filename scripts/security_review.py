@@ -8,7 +8,9 @@ Run standalone (`python scripts/security_review.py`) or in CI to ensure:
 
 from __future__ import annotations
 
+import json
 import re
+import struct
 import subprocess
 import sys
 from pathlib import Path
@@ -125,6 +127,58 @@ def _iter_repo_files(repo_root: Path) -> list[Path]:
     return files
 
 
+def _scan_glb_asset(path: Path, rel_str: str) -> list[str]:
+    """Validate a GLB container and scan its JSON chunk without decoding binary vertices."""
+    violations: list[str] = []
+    raw = path.read_bytes()
+    if len(raw) < 20 or raw[:4] != b"glTF":
+        return [f"{rel_str}:0: invalid GLB header"]
+    version, total = struct.unpack_from("<II", raw, 4)
+    if version != 2 or total != len(raw):
+        return [f"{rel_str}:0: invalid GLB version or length"]
+    if len(raw) > 64 * 1024 * 1024:
+        return [f"{rel_str}:0: GLB exceeds size cap"]
+    offset = 12
+    json_text = ""
+    while offset + 8 <= len(raw):
+        length, chunk_type = struct.unpack_from("<I4s", raw, offset)
+        offset += 8
+        if offset + length > len(raw):
+            return [f"{rel_str}:0: GLB chunk exceeds file"]
+        if chunk_type == b"JSON":
+            if json_text:
+                return [f"{rel_str}:0: multiple GLB JSON chunks"]
+            try:
+                json_text = raw[offset : offset + length].decode("utf-8")
+            except UnicodeDecodeError:
+                return [f"{rel_str}:0: invalid GLB JSON chunk"]
+        offset += length
+    if not json_text:
+        return [f"{rel_str}:0: missing GLB JSON chunk"]
+    try:
+        gltf = json.loads(json_text)
+    except json.JSONDecodeError:
+        return [f"{rel_str}:0: invalid GLB JSON"]
+    for section in ("buffers", "images"):
+        for item in gltf.get(section, []):
+            uri = item.get("uri")
+            if uri and not str(uri).startswith("data:"):
+                violations.append(f"{rel_str}:0: external GLB {section} URI forbidden")
+    is_test_file = rel_str.startswith("tests/")
+    for lineno, line in enumerate(json_text.splitlines(), start=1):
+        for label, pattern in SECRET_PATTERNS:
+            if pattern.search(line):
+                violations.append(f"{rel_str}:{lineno}: {label}")
+        for label, pattern in PERSONAL_PATH_PATTERNS:
+            if pattern.search(line):
+                violations.append(f"{rel_str}:{lineno}: {label}")
+        if not is_test_file:
+            for label, pattern in RFC1918_PATTERNS:
+                if pattern.search(line):
+                    violations.append(f"{rel_str}:{lineno}: {label}")
+    return violations
+
+
 def scan_repository(repo_root: Path = REPO_ROOT) -> tuple[int, list[str]]:
     """Return `(files_scanned, violations)` for `repo_root`."""
     violations: list[str] = []
@@ -160,6 +214,10 @@ def scan_repository(repo_root: Path = REPO_ROOT) -> tuple[int, list[str]]:
             if fragment in lower_name:
                 violations.append(f"{rel_str}:0: prohibited clinical module filename ({fragment})")
                 break
+
+        if path.suffix.lower() == ".glb":
+            violations.extend(_scan_glb_asset(path, rel_str))
+            continue
 
         if path.suffix.lower() in BINARY_EXTENSIONS:
             continue

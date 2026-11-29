@@ -5,11 +5,13 @@ from __future__ import annotations
 import contextlib
 import json
 import secrets
+import threading
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from vitalis.analytics import TwinCalibration, load_twin_calibration
 from vitalis.canonical import Catalog, DuckDBStore, load_catalog
 from vitalis.llm import (
     GatewayError,
@@ -65,10 +67,13 @@ RESEARCH_PREVIEW_NOTICE_VERSION = "1.0"
 class AppState:
     settings: Settings
     catalog: Catalog
+    twin_calibration: TwinCalibration | None
     ref_catalog: ReferenceCatalog
     store: DuckDBStore
     router: ModelRouter
     gateway: LLMGateway | None
+    twin_calibrations: dict[str, TwinCalibration] = field(default_factory=dict)
+    operation_lock: threading.Lock = field(default_factory=threading.Lock)
     csrf_token: str = field(default_factory=lambda: secrets.token_urlsafe(32))
     research_preview_enabled: bool = False
     research_preview_acknowledged_at: str | None = None
@@ -180,6 +185,25 @@ class AppState:
 
 def build_state(settings: Settings, *, gateway: LLMGateway | None = None) -> AppState:
     catalog = load_catalog(settings.catalog_path)
+    explicit = settings.model_fields_set
+    study_path = (
+        settings.twin_calibration_study_path
+        if "twin_calibration_study_path" in explicit
+        else settings.twin_calibration_path
+        if "twin_calibration_path" in explicit
+        else settings.twin_calibration_study_path
+    )
+    calibration_paths = {
+        "study": study_path,
+        "studio": settings.twin_calibration_studio_path,
+    }
+    twin_calibrations: dict[str, TwinCalibration] = {}
+    for preset, path in calibration_paths.items():
+        try:
+            twin_calibrations[preset] = load_twin_calibration(path)
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    twin_calibration = twin_calibrations.get("study")
     ref_catalog = load_reference_catalog(settings.references_path)
     store = DuckDBStore(settings.duckdb_file)
     store.sync_catalog(catalog)
@@ -222,6 +246,8 @@ def build_state(settings: Settings, *, gateway: LLMGateway | None = None) -> App
     return AppState(
         settings=settings,
         catalog=catalog,
+        twin_calibration=twin_calibration,
+        twin_calibrations=twin_calibrations,
         ref_catalog=ref_catalog,
         store=store,
         router=router,

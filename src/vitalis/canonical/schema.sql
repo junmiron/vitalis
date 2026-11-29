@@ -152,6 +152,18 @@ CREATE TABLE IF NOT EXISTS analysis_snapshot (
     packet_json   VARCHAR NOT NULL
 );
 
+-- Demo-reset idempotency lives outside USER_DATA_TABLES so purge cannot erase it.
+CREATE TABLE IF NOT EXISTS demo_idempotency (
+    source_id     VARCHAR NOT NULL,
+    input_name    VARCHAR NOT NULL,
+    request_hash  VARCHAR NOT NULL,
+    status        VARCHAR NOT NULL,
+    response_json VARCHAR NOT NULL,
+    operation_id  VARCHAR NOT NULL,
+    created_at    TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (source_id, input_name)
+);
+
 -- --------------------------------------------------------------------------- Conflict-resolved view
 
 -- O(N log N) windowed precedence view replacing the v1 O(N^2) correlated NOT EXISTS view.

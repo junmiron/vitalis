@@ -36,3 +36,17 @@ flowchart TD
 - `analysis_snapshot`: Cached `EvidencePacket` JSON snapshots keyed by window and timestamp so repeated dashboard views avoid unnecessary recomputation.
 - `audit_log`: Append-only table chaining `prev_hash` -> `row_hash` via SHA-256 for tamper detection (`/v1/audit/verify`).
 - `portability.py`: Portable ZIP/Parquet export and atomic restore with Zip-Slip and decompression-ratio guards.
+
+## Digital Twin (`vitalis.analytics.body_model`)
+
+`GET /v1/analytics/body-model` returns an illustrative body shape timeline. The endpoint deliberately allows `window_days` up to 3650, unlike the other analytics endpoints.
+
+- The endpoint assembles one input vector per recorded UTC day. It reads every source row (`preferred_only=False`), picks the source system with the most body-composition metrics that day, and marks any value taken from a different source as `mixed_source`.
+- Missing height is derived from `bmi` and weight, or falls back to the calibration reference; missing fat mass, muscle, BMI and body-fat percentage follow documented fallbacks. Every derived value appears in the point's `estimated` list. `waist.circumference` is never fabricated.
+- `solve_morphs` is pure and deterministic. It scales mass by `(height / reference.height)^3`, splits fat and muscle mass into fixed regional fractions, and clamps influences to `[-1, 1]`. Recorded waist drives only the separate `waist_taper` target; fat influences stay monotonic in recorded fat mass. Any clamp sets `model_approximate`.
+- `GET /v1/analytics/body-model?preset=study|studio` selects one of two meshes and calibrations: `data/twin-calibration-study.json` for the procedural MIT mesh and `data/twin-calibration-studio.json` for the MakeHuman CC0 mesh. The legacy `twin_calibration_path` remains a deprecated Study alias. Both calibrations are loaded independently into `AppState.twin_calibrations`; a missing file yields a preset-specific 503.
+- `scripts/build_twin_asset_blender.py` regenerates the Studio GLB offline from the MakeHuman basemesh with Blender and MPFB2; `scripts/build_twin_asset.py` generates the Study mesh with NumPy only. `scripts/calibrate_twin_glb.py` measures each calibration table from its GLB. None runs in CI.
+- The frontend selects `body-study.glb` or `body-studio.glb` per preset, uses a local Three.js renderer with a request-generation guard, and stores the appearance/callout profile in `vitalis.twin` in `localStorage`. It is never added to archive exports or sent to the LLM.
+- `POST /v1/imports/demo` always generates a fresh zero-PHI pack in a temporary directory. A body of `{reset:true, confirm:"DELETE ALL DATA"}` purges local user data before loading; an `Idempotency-Key` makes retry safe and its records live outside `USER_DATA_TABLES` so purge cannot erase them. An operation lock serializes concurrent demo/reset runs.
+
+Regional splits and morph deltas are fixed visualisation heuristics, not measurements. The twin is not a medical image, diagnosis or health assessment. `lab_observation` rows are outside the v1 input set.

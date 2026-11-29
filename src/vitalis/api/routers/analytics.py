@@ -2,19 +2,27 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
 from datetime import date, timedelta
+from math import sqrt
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
 from vitalis.analytics import (
+    TwinInput,
+    build_point,
     compare_periods,
     detect_change_points,
+    downsample_points,
     run_analysis,
     screen_pair,
     weekday_profile,
 )
+from vitalis.canonical import SOURCE_PRECEDENCE
 
 from ..schemas import (
+    BodyModelResponse,
     ChangePointRow,
     CorrelationRow,
     MetricBrief,
@@ -26,6 +34,9 @@ from ..schemas import (
     SeriesPointRow,
     SeriesResponse,
     TrendRow,
+    TwinCoverage,
+    TwinPointRow,
+    TwinReferenceOut,
 )
 from .health import state_of
 
@@ -407,5 +418,175 @@ def _overview_from_result(res) -> OverviewResponse:
                 sources=q.sources,
             )
             for q in res.quality
+        ],
+    )
+
+
+_TWIN_METRICS = (
+    "weight.kg",
+    "height.cm",
+    "bmi",
+    "body.fat.pct",
+    "body.fat_mass.kg",
+    "body.lean.kg",
+    "body.muscle.kg",
+    "body.skeletal_muscle.pct",
+    "body.total_muscle.kg",
+    "body.muscle.pct",
+    "body.visceral.fat",
+    "waist.circumference",
+)
+
+
+@router.get("/analytics/body-model", response_model=BodyModelResponse)
+def get_body_model(
+    request: Request,
+    window_days: int = Query(3650, ge=14, le=3650),
+    max_points: int = Query(400, ge=2, le=2000),
+    as_of: date | None = Query(None),
+    preset: Literal["study", "studio"] = Query("study"),
+) -> BodyModelResponse:
+    """Illustrative body shape from recorded composition. Deliberately allows 10-year windows."""
+    state = state_of(request)
+    calibration = state.twin_calibrations.get(preset) or (
+        state.twin_calibration if preset == "study" else None
+    )
+    if calibration is None:
+        raise HTTPException(
+            503,
+            detail={
+                "code": "twin_calibration_unavailable",
+                "message": f"Digital Twin {preset} calibration file is not available",
+                "preset": preset,
+            },
+        )
+    end_day = as_of or state.store.max_observation_day() or date.today()
+    frames = state.store.daily_frames(
+        _TWIN_METRICS, as_of_day=end_day, window_days=window_days, preferred_only=False
+    )
+    by_day: dict[date, dict[str, tuple[float, str]]] = defaultdict(dict)
+    for metric_id, frame in frames.items():
+        for row in frame.itertuples(index=False):
+            by_day[row.ts.date()][metric_id] = (float(row.value), str(row.source_system))
+
+    points = []
+    for day in sorted(by_day):
+        row = by_day[day]
+        counts: dict[str, int] = defaultdict(int)
+        for _, source in row.values():
+            counts[source] += 1
+        family = min(counts, key=lambda s: (-counts[s], SOURCE_PRECEDENCE.get(s, 99), s))
+        mixed = False
+
+        def value(
+            metric_id: str, _row: dict[str, tuple[float, str]] = row, _family: str = family
+        ) -> float | None:
+            nonlocal mixed
+            entry = _row.get(metric_id)
+            if entry is None:
+                return None
+            if entry[1] != _family:
+                mixed = True
+            return entry[0]
+
+        estimated: list[str] = []
+        weight = value("weight.kg")
+        if weight is None:
+            continue
+        height = value("height.cm")
+        if height is None:
+            recorded_bmi = value("bmi")
+            height = (
+                100.0 * sqrt(weight / recorded_bmi)
+                if recorded_bmi and recorded_bmi > 0
+                else calibration.reference.height_cm
+            )
+            estimated.append("height_cm")
+        fat_pct = value("body.fat.pct")
+        if fat_pct is not None and 0 < fat_pct < 1:
+            fat_pct *= 100
+            estimated.append("body_fat_pct")
+        fat_mass = value("body.fat_mass.kg")
+        if fat_mass is None:
+            lean = value("body.lean.kg")
+            if fat_pct is not None:
+                fat_mass = fat_pct / 100.0 * weight
+            elif lean is not None:
+                fat_mass = weight - lean
+            else:
+                fat_mass = weight - calibration.reference.fat_mass_kg
+            estimated.append("fat_mass_kg")
+        body_fat = fat_pct if fat_pct is not None else fat_mass / weight * 100.0
+        if fat_pct is None:
+            estimated.append("body_fat_pct")
+        muscle = value("body.muscle.kg")
+        if muscle is None:
+            skeletal_pct = value("body.skeletal_muscle.pct")
+            total_muscle = value("body.total_muscle.kg")
+            muscle_pct = value("body.muscle.pct")
+            lean = value("body.lean.kg")
+            if skeletal_pct is not None:
+                muscle = skeletal_pct / 100.0 * weight
+            elif total_muscle is not None:
+                muscle = total_muscle
+            elif muscle_pct is not None:
+                muscle = muscle_pct / 100.0 * weight
+            else:
+                muscle = 0.53 * (lean if lean is not None else weight - fat_mass)
+            estimated.append("muscle_kg")
+        bmi = value("bmi")
+        if bmi is None:
+            bmi = weight / (height / 100.0) ** 2
+            estimated.append("bmi")
+        subject = TwinInput(
+            day=day,
+            height_cm=height,
+            weight_kg=weight,
+            fat_mass_kg=fat_mass,
+            muscle_kg=muscle,
+            bmi=bmi,
+            body_fat_pct=body_fat,
+            visceral_fat=value("body.visceral.fat"),
+            waist_cm=value("waist.circumference"),
+            source_system=family,
+            mixed_source=mixed,
+            estimated=tuple(dict.fromkeys(estimated)),
+        )
+        points.append(build_point(subject, calibration))
+
+    reduced = downsample_points(points, max_points)
+    denominator = max(len(points), 1)
+    coverage = TwinCoverage(
+        dates=len(points),
+        weight=round(
+            sum(1 for point in points if "weight_kg" not in point.estimated) / denominator, 4
+        ),
+        body_fat=round(
+            sum(1 for point in points if "body_fat_pct" not in point.estimated) / denominator, 4
+        ),
+    )
+    reference = calibration.reference
+    return BodyModelResponse(
+        window_days=window_days,
+        preset=preset,
+        fixture=calibration.fixture,
+        reference=TwinReferenceOut(
+            height_cm=reference.height_cm,
+            weight_kg=reference.weight_kg,
+            fat_mass_kg=reference.fat_mass_kg,
+            lean_mass_kg=reference.lean_mass_kg,
+            muscle_kg=reference.muscle_kg,
+            waist_cm=reference.waist_cm,
+        ),
+        coverage=coverage,
+        points=[
+            TwinPointRow(
+                date=point.day,
+                inputs=point.inputs,
+                morphs=point.morphs,
+                estimated=point.estimated,
+                model_approximate=point.model_approximate,
+            )
+            for point in reduced
         ],
     )

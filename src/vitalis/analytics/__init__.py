@@ -1,5 +1,15 @@
 """Exploratory non-medical longitudinal analytics engine."""
 
+from .body_model import (
+    ALL_MORPH_NAMES,
+    TwinCalibration,
+    TwinInput,
+    TwinPoint,
+    build_point,
+    downsample_points,
+    load_twin_calibration,
+    solve_morphs,
+)
 from .changepoints import ChangePoint, detect_change_points
 from .comparisons import (
     PeriodComparison,
@@ -39,6 +49,7 @@ from .synthetic import (
 from .trends import TrendResult, compute_trend
 
 __all__ = [
+    "ALL_MORPH_NAMES",
     "AnalysisResult",
     "ChangePoint",
     "CorrelationFinding",
@@ -54,20 +65,27 @@ __all__ = [
     "SegmentComparison",
     "SyntheticDataset",
     "TrendResult",
+    "TwinCalibration",
+    "TwinInput",
+    "TwinPoint",
     "build_packet",
     "build_synthetic_export_pack",
+    "build_point",
     "compare_periods",
     "compute_quality_summary",
     "compute_trend",
     "detect_change_points",
     "detect_multivariate_shifts",
     "detect_outliers",
+    "downsample_points",
     "generate_synthetic_dataset",
     "mahalanobis_scores",
+    "load_twin_calibration",
     "narrative_input",
     "run_analysis",
     "screen_matrix",
     "screen_pair",
     "segment_comparisons",
+    "solve_morphs",
     "weekday_profile",
 ]

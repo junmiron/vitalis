@@ -46,7 +46,7 @@ lab.tg,Triglycerides,Trigliceridos,labs,2571-8,mmol/L,365,,,,trigliceridos;trigl
 lab.apob,Apolipoprotein B,Apolipoproteina B,labs,18843-0,g/L,365,,,,apolipoprotein b;apo-b,"Laboratory apolipoprotein B"
 lab.lpa,Lipoprotein(a),Lipoproteina(a),labs,18844-8,nmol/L,730,,,,lipoprotein(a);lp(a),"Laboratory lipoprotein(a)"
 lab.hba1c,HbA1c,Hemoglobina glicosilada,labs,4548-4,%,365,,,,hba1c;hemoglobina glicosilada;glycated hemoglobin,"Laboratory glycated hemoglobin"
-lab.glucose_fasting,Fasting glucose,Glucosa en ayunas,labs,1558-6,mmol/L,365,HKQuantityTypeIdentifierGlucose,,,glucose;glucosa;glucosa basal;glucosa en ayunas,"Laboratory plasma glucose"
+lab.glucose_fasting,Fasting glucose,Glucosa en ayunas,labs,1558-6,mmol/L,365,HKQuantityTypeIdentifierGlucose,,,glucose;glucosa;glucosa basal;glucosa en ayunas;fasting glucose,"Laboratory plasma glucose"
 glucose.blood,Blood glucose,Glucosa en sangre,vitals,2339-0,mmol/L,30,HKQuantityTypeIdentifierBloodGlucose,blood_glucose;blood-glucose,,,"Recorded blood glucose measurement"
 lab.insulin_fasting,Fasting insulin,Insulina en ayunas,labs,14932-7,mIU/L,365,,,,insulin;insulina,"Laboratory serum insulin"
 lab.creatinine,Creatinine,Creatinina,labs,2160-0,umol/L,365,,,,creatinine;creatinina,"Laboratory serum creatinine"

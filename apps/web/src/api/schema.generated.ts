@@ -41,6 +41,16 @@ export interface AssistantChatResponse {
   compliance_audit?: ComplianceAuditOut | null;
 }
 
+export interface BodyModelResponse {
+  window_days: number;
+  preset?: "study" | "studio";
+  preset_default?: "study" | "studio";
+  fixture?: boolean;
+  reference: TwinReferenceOut;
+  coverage: TwinCoverage;
+  points?: Array<TwinPointRow>;
+}
+
 export interface Body_import_data_archive_v1_import_post {
   file: string;
 }
@@ -94,6 +104,11 @@ export interface CorrelationRow {
   stability: string;
   method: string;
   confounders?: Array<string>;
+}
+
+export interface DemoLoadRequest {
+  reset?: boolean;
+  confirm?: string | null;
 }
 
 export interface HTTPValidationError {
@@ -352,6 +367,42 @@ export interface TrendRow {
   verdict: string;
   pct_change?: number | null;
   flags?: Array<string>;
+}
+
+export interface TwinCoverage {
+  dates: number;
+  weight: number;
+  body_fat: number;
+}
+
+export interface TwinInputsOut {
+  height_cm: number;
+  weight_kg: number;
+  body_fat_pct?: number | null;
+  fat_mass_kg: number;
+  muscle_kg: number;
+  bmi?: number | null;
+  visceral_fat?: number | null;
+  waist_cm?: number | null;
+  source_system: string;
+  mixed_source?: boolean;
+}
+
+export interface TwinPointRow {
+  date: string;
+  inputs: TwinInputsOut;
+  morphs: Record<string, number>;
+  estimated?: Array<string>;
+  model_approximate?: boolean;
+}
+
+export interface TwinReferenceOut {
+  height_cm: number;
+  weight_kg: number;
+  fat_mass_kg: number;
+  lean_mass_kg: number;
+  muscle_kg: number;
+  waist_cm: number;
 }
 
 export interface ValidationError {

@@ -16,7 +16,7 @@ from vitalis.importers import (
 
 def seed_demo_cli() -> None:
     catalog = load_catalog(Path("data/metrics-catalog.csv"))
-    files = build_synthetic_export_pack(Path("examples/synthetic-exports"))
+    files = build_synthetic_export_pack(Path("examples/synthetic-exports"), catalog=catalog)
     with DuckDBStore(Path("var/vitalis.duckdb")) as store:
         store.sync_catalog(catalog)
         AppleExportImporter().import_file(files["apple_export"], store, catalog)

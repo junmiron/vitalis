@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 import tempfile
+import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from fastapi import APIRouter, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Body, File, HTTPException, Request, UploadFile
 
 from vitalis.analytics import build_synthetic_export_pack, run_analysis
 from vitalis.canonical import LabObservation, Observation, UnitError, to_canonical_value
@@ -24,10 +27,12 @@ from vitalis.importers import (
 
 from ..schemas import (
     ConnectorInfo,
+    DemoLoadRequest,
     ImportResponse,
     ManualEntryRequest,
     ManualEntryResponse,
 )
+from ..state import AppState
 from .health import state_of
 
 router = APIRouter(prefix="/imports", tags=["imports"])
@@ -64,50 +69,93 @@ def list_connectors() -> list[ConnectorInfo]:
 
 
 @router.post("/demo", response_model=dict[str, object])
-def load_synthetic_demo(request: Request) -> dict[str, object]:
-    """Load the committed zero-PHI synthetic export pack through the real offline importers."""
+def load_synthetic_demo(
+    request: Request, body: DemoLoadRequest | None = Body(default=None)
+) -> dict[str, object]:
+    """Generate a fresh zero-PHI pack and load it through the real offline importers."""
     state = state_of(request)
-    examples_dir = state.settings.examples_dir
-    if not (examples_dir / "apple_health_export.zip").is_file():
-        files = build_synthetic_export_pack(examples_dir)
-    else:
-        files = {
-            "apple_export": examples_dir / "apple_health_export.zip",
-            "google_export": examples_dir / "google_takeout_health.zip",
-            "renpho_csv": examples_dir / "renpho_scale.csv",
-            "lab_pdf": examples_dir / "sample_lab_panel.pdf",
-        }
+    body = body or DemoLoadRequest()
+    if body.reset and body.confirm != "DELETE ALL DATA":
+        raise HTTPException(
+            422,
+            detail={
+                "code": "demo_reset_invalid",
+                "message": "reset requires confirmation: DELETE ALL DATA",
+            },
+        )
 
-    apple = IMPORTER_REGISTRY["apple_export"].import_file(
-        files["apple_export"], state.store, state.catalog
-    )
-    google = IMPORTER_REGISTRY["google_export"].import_file(
-        files["google_export"], state.store, state.catalog
-    )
-    renpho = IMPORTER_REGISTRY["renpho_csv"].import_file(
-        files["renpho_csv"], state.store, state.catalog
-    )
-
-    lab_rows_written = 0
-    lab_pdf_path = files.get("lab_pdf")
-    if lab_pdf_path and lab_pdf_path.is_file():
-        extraction = extract_lab_report(lab_pdf_path.read_bytes(), state.catalog)
-        confirmed = [
-            LabObservation(
-                metric_id=c.metric_id,
-                panel=c.panel,
-                report_id=extraction.report_id,
-                value=float(c.value_canonical),
-                unit=str(c.unit),
-                ref_low=c.ref_low,
-                ref_high=c.ref_high,
-                ref_text=c.ref_text,
-                reported_at=extraction.reported_at,
+    key = request.headers.get("Idempotency-Key") or "default"
+    request_hash = hashlib.sha256(
+        json.dumps({"key": key, **body.model_dump()}, sort_keys=True).encode()
+    ).hexdigest()
+    operation_id = uuid.uuid4().hex
+    if body.reset:
+        prior = state.store.get_demo_idempotency(key)
+        if prior is not None:
+            if prior["request_hash"] != request_hash:
+                raise HTTPException(
+                    422,
+                    detail={
+                        "code": "idempotency_key_reused",
+                        "message": "key used for another request",
+                    },
+                )
+            return json.loads(prior["response_json"])
+        if not state.operation_lock.acquire(blocking=False):
+            raise HTTPException(
+                409,
+                detail={
+                    "code": "demo_operation_in_progress",
+                    "message": "another demo operation is running",
+                },
             )
-            for c in extraction.candidates
-            if c.metric_id and c.value_canonical is not None and c.unit
-        ]
-        lab_rows_written = state.store.insert_lab_observations(confirmed)
+    else:
+        state.operation_lock.acquire()
+
+    try:
+        result = _load_demo_pack(state, body.reset)
+        if body.reset:
+            state.store.save_demo_idempotency(key, request_hash, result, operation_id)
+        return result
+    finally:
+        state.operation_lock.release()
+
+
+def _load_demo_pack(state: AppState, reset: bool) -> dict[str, object]:
+    with tempfile.TemporaryDirectory(prefix="vitalis-demo-") as tmp_dir:
+        files = build_synthetic_export_pack(Path(tmp_dir), catalog=state.catalog)
+        if reset:
+            state.store.purge_all()
+        apple = IMPORTER_REGISTRY["apple_export"].import_file(
+            files["apple_export"], state.store, state.catalog
+        )
+        google = IMPORTER_REGISTRY["google_export"].import_file(
+            files["google_export"], state.store, state.catalog
+        )
+        renpho = IMPORTER_REGISTRY["renpho_csv"].import_file(
+            files["renpho_csv"], state.store, state.catalog
+        )
+
+        lab_rows_written = 0
+        lab_pdf_path = files.get("lab_pdf")
+        if lab_pdf_path and lab_pdf_path.is_file():
+            extraction = extract_lab_report(lab_pdf_path.read_bytes(), state.catalog)
+            confirmed = [
+                LabObservation(
+                    metric_id=c.metric_id,
+                    panel=c.panel,
+                    report_id=extraction.report_id,
+                    value=float(c.value_canonical),
+                    unit=str(c.unit),
+                    ref_low=c.ref_low,
+                    ref_high=c.ref_high,
+                    ref_text=c.ref_text,
+                    reported_at=extraction.reported_at,
+                )
+                for c in extraction.candidates
+                if c.metric_id and c.value_canonical is not None and c.unit
+            ]
+            lab_rows_written = state.store.insert_lab_observations(confirmed)
 
     analysis = run_analysis(
         state.store,
