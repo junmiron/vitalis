@@ -27,6 +27,9 @@ metrics:
       - title: Checking Your Pulse
         publisher: NHS
         url: https://www.nhs.uk/tests-and-treatments/pulse-check/
+      - title: Resting Heart Rate — OpenMD Medical Reference Search
+        publisher: OpenMD
+        url: https://openmd.com/search?q=resting+heart+rate
 
   hrv.rmssd:
     title_en: Heart Rate Variability (RMSSD)
@@ -103,6 +106,9 @@ metrics:
       - title: Healthy Sleep Overview
         publisher: NIH / NHLBI
         url: https://www.nhlbi.nih.gov/health/sleep
+      - title: Sleep Duration — OpenMD Medical Reference Search
+        publisher: OpenMD
+        url: https://openmd.com/search?q=sleep+duration
 
   steps.total:
     title_en: Daily Step Count
@@ -357,3 +363,59 @@ methods:
       - title: Hodges & Lehmann (1963) Estimates of Location Based on Rank Tests
         publisher: Peer-Reviewed (Annals of Mathematical Statistics)
         url: https://doi.org/10.1214/aoms/1177704172
+
+pairs:
+  hr.resting+sleep.duration_total:
+    title_en: Sleep Duration & Resting Heart Rate (General Physiology)
+    title_es: Duración del Sueño y Frecuencia Cardiaca en Reposo (Fisiología General)
+    summary_en: Peer-reviewed physiology studies frequently examine how shorter or irregular sleep coincides with autonomic nervous system shifts and overnight or resting heart rate patterns. Educational background only; does not explain your personal measurements.
+    summary_es: Diversos estudios revisados por pares analizan cómo el sueño corto o irregular coincide con cambios autonómicos y variaciones en la frecuencia cardiaca en reposo. Solo lectura educativa general.
+    sources:
+      - title: Sleep Duration & Resting Heart Rate — OpenMD Index
+        publisher: OpenMD
+        url: https://openmd.com/search?q=sleep+duration+resting+heart+rate
+      - title: '"sleep duration" AND "resting heart rate" — PubMed Literature'
+        publisher: NIH / PubMed
+        url: https://pubmed.ncbi.nlm.nih.gov/?term=%22sleep+duration%22+AND+%22resting+heart+rate%22
+      - title: Sleep Deprivation & Heart Health Overview
+        publisher: NIH / NHLBI
+        url: https://www.nhlbi.nih.gov/health/sleep
+
+  hrv.rmssd+sleep.duration_total:
+    title_en: Sleep Duration & Heart Rate Variability
+    title_es: Duración del Sueño y Variabilidad de la Frecuencia Cardiaca
+    summary_en: Literature exploring how nocturnal autonomic balance relates sleep architecture and beat-to-beat heart rate variability.
+    summary_es: Literatura científica sobre el equilibrio autonómico nocturno entre sueño y variabilidad de la frecuencia cardiaca.
+    sources:
+      - title: Sleep Duration & HRV — OpenMD Index
+        publisher: OpenMD
+        url: https://openmd.com/search?q=sleep+duration+heart+rate+variability
+      - title: '"sleep duration" AND "heart rate variability" — PubMed Literature'
+        publisher: NIH / PubMed
+        url: https://pubmed.ncbi.nlm.nih.gov/?term=%22sleep+duration%22+AND+%22heart+rate+variability%22
+
+  hr.resting+steps.total:
+    title_en: Daily Physical Activity & Resting Heart Rate
+    title_es: Actividad Física Diaria y Frecuencia Cardiaca en Reposo
+    summary_en: General cardiovascular physiology resources covering habitual aerobic movement and resting heart rate adaptations.
+    summary_es: Recursos generales de fisiología cardiovascular sobre actividad aeróbica habitual y frecuencia cardiaca en reposo.
+    sources:
+      - title: Physical Activity & Resting Heart Rate — OpenMD Index
+        publisher: OpenMD
+        url: https://openmd.com/search?q=physical+activity+resting+heart+rate
+      - title: '"daily steps" AND "resting heart rate" — PubMed Literature'
+        publisher: NIH / PubMed
+        url: https://pubmed.ncbi.nlm.nih.gov/?term=%22daily+steps%22+AND+%22resting+heart+rate%22
+
+  lab.ldl+vo2max.est:
+    title_en: Cardiorespiratory Fitness & Lipid Profiles
+    title_es: Capacidad Cardiorrespiratoria y Perfil Lipídico
+    summary_en: Observational research examining statistical associations between aerobic capacity metrics and blood lipid panels.
+    summary_es: Investigación observacional sobre asociaciones estadísticas entre capacidad aeróbica y perfil lipídico.
+    sources:
+      - title: VO2 Max & LDL Cholesterol — OpenMD Index
+        publisher: OpenMD
+        url: https://openmd.com/search?q=vo2+max+ldl+cholesterol
+      - title: '"vo2 max" AND "ldl cholesterol" — PubMed Literature'
+        publisher: NIH / PubMed
+        url: https://pubmed.ncbi.nlm.nih.gov/?term=%22vo2+max%22+AND+%22ldl+cholesterol%22

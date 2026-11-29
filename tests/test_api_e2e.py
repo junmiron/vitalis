@@ -47,8 +47,60 @@ def test_api_end_to_end_flow_and_openapi_check(tmp_path: Path) -> None:
         corrs = client.get("/v1/analytics/correlations?window_days=90")
         assert corrs.status_code == 200
 
-        compare = client.get("/v1/analytics/compare?metric_id=steps.total&window_days=30")
+        compare = client.get("/v1/analytics/compare?metric_id=steps.total&days=30")
         assert compare.status_code == 200
+        comp_json = compare.json()
+        assert "series_a" in comp_json
+        assert "series_b" in comp_json
+        assert len(comp_json["series_a"]) > 0 or len(comp_json["series_b"]) > 0
+
+        # LLM configuration GET / PUT / TEST & loopback guard
+        llm_cfg = client.get("/v1/assistant/llm-config")
+        assert llm_cfg.status_code == 200
+        assert "top_k" in llm_cfg.json()
+        assert "top_p" in llm_cfg.json()
+
+        bad_cfg = client.put(
+            "/v1/assistant/llm-config",
+            headers=hdr,
+            json={
+                "base_url": "https://api.openai.com/v1",
+                "model": "gpt-4o",
+                "temperature": 0.2,
+                "top_p": 0.9,
+                "top_k": 40,
+                "max_tokens": 1200,
+                "auto_fallback_to_first_loaded": True,
+            },
+        )
+        assert bad_cfg.status_code == 400
+
+        ok_cfg = client.put(
+            "/v1/assistant/llm-config",
+            headers=hdr,
+            json={
+                "base_url": "http://127.0.0.1:11434/v1",
+                "model": "qwen2.5:7b",
+                "temperature": 0.25,
+                "top_p": 0.85,
+                "top_k": 32,
+                "max_tokens": 1024,
+                "auto_fallback_to_first_loaded": False,
+            },
+        )
+        assert ok_cfg.status_code == 200
+        assert ok_cfg.json()["base_url"] == "http://127.0.0.1:11434/v1"
+        assert ok_cfg.json()["top_k"] == 32
+        assert ok_cfg.json()["top_p"] == 0.85
+
+        test_probe = client.post(
+            "/v1/assistant/llm-config/test",
+            headers=hdr,
+            json={"base_url": "https://evil.example.com/v1"},
+        )
+        assert test_probe.status_code == 200
+        assert test_probe.json()["reachable"] is False
+        assert test_probe.json()["error"]
 
         labs = client.get("/v1/labs/timeline")
         assert labs.status_code == 200
@@ -103,6 +155,80 @@ def test_api_end_to_end_flow_and_openapi_check(tmp_path: Path) -> None:
         assert stream_res.status_code == 200
         assert "\n\n" in stream_res.text
         assert '"done": true' in stream_res.text
+
+        # Summarize with plain_language=True returns evidence_details & references
+        summ = client.post(
+            "/v1/assistant/summarize",
+            headers=hdr,
+            json={"window_days": 90, "language": "en", "plain_language": True},
+        )
+        assert summ.status_code == 200
+        summ_json = summ.json()
+        assert summ_json["summary"]["sections"]
+        assert summ_json["evidence_details"]
+        assert summ_json["references"]
+
+        # Peak VO2max + body composition + closest HDL assistant visual query
+        peak_chat = client.post(
+            "/v1/assistant/chat",
+            headers=hdr,
+            json={
+                "question": (
+                    "In the month with my highest recorded VO2 max, what were my body composition "
+                    "measurements and my closest lab HDL value? Show the data visually too."
+                ),
+                "language": "en",
+            },
+        )
+        assert peak_chat.status_code == 200
+        peak_json = peak_chat.json()
+        assert peak_json["answer"]
+        assert peak_json["charts"]
+        assert any(t["name"] == "get_peak_month_snapshot" for t in peak_json["tool_traces"])
+
+        # Experimental Research Preview Mode: 403 before consent, 400 invalid consent, 200 opt-in
+        rp_denied = client.post(
+            "/v1/assistant/chat",
+            headers=hdr,
+            json={
+                "question": "Explore non-causal hypotheses in my trends",
+                "language": "en",
+                "research_preview": True,
+            },
+        )
+        assert rp_denied.status_code == 403
+
+        rp_bad_consent = client.put(
+            "/v1/assistant/research-preview",
+            headers=hdr,
+            json={"enabled": True, "acknowledged": False, "notice_version": "1.0"},
+        )
+        assert rp_bad_consent.status_code == 400
+
+        rp_ok_consent = client.put(
+            "/v1/assistant/research-preview",
+            headers=hdr,
+            json={"enabled": True, "acknowledged": True, "notice_version": "1.0"},
+        )
+        assert rp_ok_consent.status_code == 200
+        assert rp_ok_consent.json()["enabled"] is True
+
+        health2 = client.get("/v1/healthz")
+        assert health2.json()["research_preview_enabled"] is True
+
+        rp_offline = client.post(
+            "/v1/assistant/chat",
+            headers=hdr,
+            json={
+                "question": "Explore non-causal hypotheses in my trends",
+                "language": "en",
+                "research_preview": True,
+            },
+        )
+        assert rp_offline.status_code == 200
+        assert rp_offline.json()["mode"] == "experimental_unavailable"
+        assert rp_offline.json()["research_preview"] is True
+        assert rp_offline.json()["preview_notice"]
 
         # Full purge
         purge = client.post("/v1/data/purge", headers=hdr, json={"confirm": "DELETE ALL DATA"})

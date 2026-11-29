@@ -147,7 +147,7 @@ def ledoit_wolf_covariance(x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
                 for i in range(n)
             ]
         )
-    ) / (n * n)
+    )
     shrinkage = 1.0 if ds2 == 0 else min(1.0, max(0.0, sigma2 / ds2))
     return mean, (1 - shrinkage) * s + shrinkage * mu * np.eye(p)
 

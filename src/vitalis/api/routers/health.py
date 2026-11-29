@@ -39,5 +39,6 @@ async def healthz(request: Request, response: Response) -> HealthResponse:
         metrics_catalog=len(state.catalog),
         llm_reachable=llm_ok,
         llm_models=models,
+        research_preview_enabled=state.research_preview_enabled,
         csrf_token=state.csrf_token,
     )

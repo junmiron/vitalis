@@ -19,7 +19,9 @@ export default defineConfig({
       output: {
         manualChunks: {
           'react-vendor': ['react', 'react-dom', 'react-router-dom'],
-          'echarts-vendor': ['echarts'],
+          'echarts-core': ['echarts/core', 'echarts/renderers'],
+          'echarts-charts': ['echarts/charts'],
+          'echarts-components': ['echarts/components'],
         },
       },
     },

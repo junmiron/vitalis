@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 import yaml
 
@@ -16,6 +17,8 @@ class RoleConfig:
     temperature: float = 0.2
     max_tokens: int = 1200
     max_ctx: int = 8192
+    top_p: float | None = 0.9
+    top_k: int | None = 40
     json_schema: bool = True
     fallbacks: tuple[str, ...] = ()
 
@@ -74,11 +77,22 @@ def load_model_router(path: str | Path) -> ModelRouter:
             temperature=float(item.get("temperature", 0.2)),
             max_tokens=int(item.get("max_tokens", 1200)),
             max_ctx=int(item.get("max_ctx", 8192)),
+            top_p=float(item["top_p"]) if item.get("top_p") is not None else 0.9,
+            top_k=int(item["top_k"]) if item.get("top_k") is not None else 40,
             json_schema=bool(item.get("json_schema", True)),
             fallbacks=tuple(str(x) for x in (item.get("fallbacks") or [])),
         )
+    base_url = str(server.get("base_url") or "http://127.0.0.1:1234/v1")
+    parsed = urlparse(base_url)
+    if (
+        parsed.username
+        or parsed.password
+        or parsed.scheme not in {"http", "https"}
+        or (parsed.hostname or "").lower() not in {"127.0.0.1", "localhost", "::1"}
+    ):
+        raise ValueError("model router base_url must be a credential-free loopback URL")
     return ModelRouter(
-        base_url=str(server.get("base_url") or "http://127.0.0.1:1234/v1"),
+        base_url=base_url,
         auto_fallback_to_first_loaded=bool(server.get("auto_fallback_to_first_loaded", True)),
         roles=roles,
     )

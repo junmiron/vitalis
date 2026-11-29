@@ -10,7 +10,24 @@ interface I18nValue {
 const I18nContext = createContext<I18nValue | null>(null);
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
-  const [lang, setLang] = useState<Lang>('en');
+  const [lang, setLangState] = useState<Lang>(() => {
+    let stored: string | null = null;
+    try {
+      stored = window.localStorage.getItem('vitalis.lang');
+    } catch {
+      stored = null;
+    }
+    if (stored === 'en' || stored === 'es') return stored;
+    return navigator.language.toLowerCase().startsWith('es') ? 'es' : 'en';
+  });
+  const setLang = useCallback((next: Lang) => {
+    try {
+      window.localStorage.setItem('vitalis.lang', next);
+    } catch {
+      // Storage can be blocked; in-memory language still works for this session.
+    }
+    setLangState(next);
+  }, []);
 
   useEffect(() => {
     document.documentElement.lang = lang;

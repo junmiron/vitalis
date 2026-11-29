@@ -29,6 +29,10 @@ def ensure_loopback_url(url: str) -> str:
     """Enforce that local LLM inference stays strictly on loopback (zero outbound data)."""
     parsed = urlparse(url)
     host = (parsed.hostname or "").lower()
+    if parsed.username or parsed.password:
+        raise GatewayError(
+            "refusing LLM URL with embedded credentials; pass secrets via VITALIS_LMS_API_KEY"
+        )
     if parsed.scheme not in {"http", "https"} or host not in LOOPBACK_HOSTS:
         raise GatewayError(
             f"refusing non-loopback LLM URL {url!r}: Vitalis permits loopback inference only"
@@ -95,7 +99,7 @@ class LLMGateway:
     def _scrub_messages(self, messages: list[dict[str, str]]) -> list[dict[str, str]]:
         return [{"role": m["role"], "content": scrub(m.get("content", "")).text} for m in messages]
 
-    async def _resolve_model(self, role: str) -> tuple[str, float, int]:
+    async def _resolve_model(self, role: str) -> tuple[str, float, int, float | None, int | None]:
         cfg = self.router.get(role)
         try:
             avail = await self.inventory()
@@ -103,7 +107,7 @@ class LLMGateway:
             model_id = resolved or cfg.model
         except GatewayError:
             model_id = cfg.model
-        return model_id, cfg.temperature, cfg.max_tokens
+        return model_id, cfg.temperature, cfg.max_tokens, cfg.top_p, cfg.top_k
 
     async def complete(
         self,
@@ -114,7 +118,13 @@ class LLMGateway:
         temperature: float | None = None,
         max_tokens: int | None = None,
     ) -> CompletionResult:
-        model_id, default_temp, default_max = await self._resolve_model(role)
+        (
+            model_id,
+            default_temp,
+            default_max,
+            default_top_p,
+            default_top_k,
+        ) = await self._resolve_model(role)
         scrubbed = self._scrub_messages(messages)
         body: dict[str, Any] = {
             "model": model_id,
@@ -123,6 +133,10 @@ class LLMGateway:
             "max_tokens": default_max if max_tokens is None else max_tokens,
             "stream": False,
         }
+        if default_top_p is not None:
+            body["top_p"] = default_top_p
+        if default_top_k is not None and default_top_k > 0:
+            body["top_k"] = default_top_k
         if response_format is not None:
             body["response_format"] = response_format
         try:
@@ -150,6 +164,7 @@ class LLMGateway:
         role: str,
         messages: list[dict[str, str]],
         schema_model: type[TModel],
+        temperature: float | None = None,
     ) -> StructuredResult:
         schema = schema_model.model_json_schema()
         response_format = {
@@ -160,7 +175,12 @@ class LLMGateway:
                 "schema": schema,
             },
         }
-        comp = await self.complete(role=role, messages=messages, response_format=response_format)
+        comp = await self.complete(
+            role=role,
+            messages=messages,
+            response_format=response_format,
+            temperature=temperature,
+        )
         parsed = _extract_json_obj(comp.text)
         repaired = False
         if parsed is not None:
@@ -185,7 +205,10 @@ class LLMGateway:
             },
         ]
         comp2 = await self.complete(
-            role=role, messages=repair_messages, response_format=response_format
+            role=role,
+            messages=repair_messages,
+            response_format=response_format,
+            temperature=temperature,
         )
         parsed2 = _extract_json_obj(comp2.text)
         if parsed2 is None:
@@ -197,15 +220,25 @@ class LLMGateway:
         return StructuredResult(obj=obj, completion=comp2, repaired=repaired)
 
     async def stream_chat(self, *, role: str, messages: list[dict[str, str]]) -> AsyncIterator[str]:
-        model_id, default_temp, default_max = await self._resolve_model(role)
+        (
+            model_id,
+            default_temp,
+            default_max,
+            default_top_p,
+            default_top_k,
+        ) = await self._resolve_model(role)
         scrubbed = self._scrub_messages(messages)
-        body = {
+        body: dict[str, Any] = {
             "model": model_id,
             "messages": scrubbed,
             "temperature": default_temp,
             "max_tokens": default_max,
             "stream": True,
         }
+        if default_top_p is not None:
+            body["top_p"] = default_top_p
+        if default_top_k is not None and default_top_k > 0:
+            body["top_k"] = default_top_k
         async with self._client.stream("POST", "/chat/completions", json=body) as res:
             res.raise_for_status()
             async for line in res.aiter_lines():

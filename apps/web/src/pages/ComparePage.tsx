@@ -1,15 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, type MetricBrief, type PeriodComparisonResponse } from '../api/client';
-import { EmptyState, ErrorNote, Loading, getMetricUnit } from '../components/Feedback';
+import { EmptyState, ErrorNote, Loading, formatMetricLabel, getMetricUnit } from '../components/Feedback';
+import { CompareCharts } from '../components/CompareCharts';
 import { useI18n } from '../i18n/LanguageProvider';
-
-function fmt(v: unknown, digits = 2): string {
-  return typeof v === 'number' && Number.isFinite(v) ? v.toFixed(digits) : '—';
-}
+import { formatNumber } from '../lib/format';
 
 export function ComparePage() {
   const { t, lang } = useI18n();
+  const fmt = (v: unknown, digits = 2) => formatNumber(v, digits, lang);
   const [searchParams, setSearchParams] = useSearchParams();
   const initialMetric = searchParams.get('metric') || '';
 
@@ -35,7 +34,11 @@ export function ComparePage() {
           setMetricId(q[0].metric_id);
         }
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (!ctrl.signal.aborted) {
+          setError(err instanceof Error ? err.message : 'Error');
+        }
+      });
     return () => ctrl.abort();
   }, [initialMetric]);
 
@@ -43,6 +46,7 @@ export function ComparePage() {
     const ctrl = new AbortController();
     setLoading(true);
     setError(null);
+    setData(null);
     api
       .comparePeriods(metricId, days, ctrl.signal)
       .then((res) => {
@@ -104,10 +108,11 @@ export function ComparePage() {
       {error && <ErrorNote message={error} />}
       {loading && <Loading label={t('loading')} />}
 
-      {!loading && data && (data.n_a > 0 || data.n_b > 0) ? (
+      {!loading && !error && data && (data.n_a > 0 || data.n_b > 0) ? (
         <div className="space-y-4">
           <div className="grid gap-4 md:grid-cols-3">
-            <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-5">
+            <div className="glass-card relative overflow-hidden rounded-xl p-5">
+              <span aria-hidden="true" className="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-amber-400/80 to-amber-300/20" />
               <div className="text-xs text-slate-400">
                 {t('priorPeriod')} ({data.period_a_start} – {data.period_a_end})
               </div>
@@ -118,7 +123,8 @@ export function ComparePage() {
                 n={data.n_a} · IQR={fmt(data.iqr_a)} · {t('meanLabel')}={fmt(data.mean_a)} {unit}
               </div>
             </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-5">
+            <div className="glass-card relative overflow-hidden rounded-xl p-5">
+              <span aria-hidden="true" className="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-sky-400/80 to-teal-300/20" />
               <div className="text-xs text-slate-400">
                 {t('recentPeriod')} ({data.period_b_start} – {data.period_b_end})
               </div>
@@ -129,7 +135,8 @@ export function ComparePage() {
                 n={data.n_b} · IQR={fmt(data.iqr_b)} · {t('meanLabel')}={fmt(data.mean_b)} {unit}
               </div>
             </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-5">
+            <div className="glass-card relative overflow-hidden rounded-xl p-5">
+              <span aria-hidden="true" className="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-violet-400/80 to-indigo-400/20" />
               <div className="text-xs text-slate-400">{t('nonParametricShift')}</div>
               <div className="mt-2 text-xl font-semibold tabular-nums text-sky-300">
                 {t('hlShiftLabel')}: {fmt(data.hodges_lehmann_shift)} {unit}
@@ -139,6 +146,13 @@ export function ComparePage() {
               </div>
             </div>
           </div>
+
+          <CompareCharts
+            data={data}
+            metricLabel={formatMetricLabel(metrics, metricId, lang)}
+            unit={unit}
+            days={days}
+          />
 
           {data.weekday_profile && data.weekday_profile.length > 0 && (
             <div className="rounded-xl border border-slate-800 bg-slate-900/40 p-5">

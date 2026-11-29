@@ -299,7 +299,10 @@ export function ImportPage() {
                       {String(h.quarantined_count)}
                     </td>
                     <td className="py-2 whitespace-nowrap text-xs text-slate-400">
-                      {String(h.imported_at).slice(0, 19)}
+                      {new Date(String(h.imported_at)).toLocaleString(
+                        lang === 'es' ? 'es-ES' : undefined,
+                        { dateStyle: 'medium', timeStyle: 'short' },
+                      )}
                     </td>
                   </tr>
                 ))}

@@ -1,5 +1,12 @@
 @import "tailwindcss";
 
+@theme {
+  --color-obsidian-950: #060911;
+  --color-obsidian-900: #0b1120;
+  --color-obsidian-850: #10182b;
+  --color-obsidian-800: #162038;
+}
+
 :root {
   color-scheme: dark;
 }
@@ -12,7 +19,37 @@ body,
 
 body {
   margin: 0;
+  background-color: #060911;
+  background-image:
+    radial-gradient(ellipse 80% 50% at 15% -10%, rgba(56, 189, 248, 0.055), transparent 60%),
+    radial-gradient(ellipse 65% 45% at 85% 0%, rgba(167, 139, 250, 0.05), transparent 55%),
+    radial-gradient(ellipse 70% 45% at 50% 105%, rgba(45, 212, 191, 0.035), transparent 60%);
+  background-attachment: fixed;
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+.glass-card {
+  background: linear-gradient(180deg, rgba(16, 24, 43, 0.86) 0%, rgba(11, 17, 32, 0.92) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 12px 32px -16px rgba(0, 0, 0, 0.75);
+}
+
+.glass-card-hover {
+  transition:
+    border-color 180ms ease,
+    transform 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.glass-card-hover:hover {
+  border-color: rgba(148, 163, 184, 0.24);
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 16px 36px -14px rgba(0, 0, 0, 0.85);
 }
 
 * {
@@ -21,10 +58,21 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid #818cf8;
+  outline: 2px solid #38bdf8;
   outline-offset: 2px;
 }
 
 main :focus-visible {
   scroll-margin-top: 7rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

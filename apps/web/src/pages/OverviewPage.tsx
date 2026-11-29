@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { api, type MetricBrief, type OverviewResponse, type SummaryEnvelope } from '../api/client';
 import { EmptyState, ErrorNote, Loading, formatMetricLabel } from '../components/Feedback';
 import { useI18n } from '../i18n/LanguageProvider';
+import { formatNumber } from '../lib/format';
 
 type TrendSortKey = 'metric_id' | 'verdict' | 'slope_per_30d' | 'mk_pvalue' | 'coverage';
 
@@ -16,6 +17,8 @@ export function OverviewPage() {
   const [demoBusy, setDemoBusy] = useState(false);
   const [summaryEnv, setSummaryEnv] = useState<SummaryEnvelope | null>(null);
   const [summaryBusy, setSummaryBusy] = useState(false);
+  const [plainMode, setPlainMode] = useState(false);
+  const [expandedEvidence, setExpandedEvidence] = useState<string | null>(null);
   const [sort, setSort] = useState<{ key: TrendSortKey; dir: 'asc' | 'desc' }>({
     key: 'mk_pvalue',
     dir: 'asc',
@@ -69,11 +72,12 @@ export function OverviewPage() {
     }
   }
 
-  async function handleSummary() {
+  async function handleSummary(usePlain = plainMode) {
     setSummaryBusy(true);
     setError(null);
+    setExpandedEvidence(null);
     try {
-      const res = await api.summarize(90, lang);
+      const res = await api.summarize(90, lang, usePlain);
       setSummaryEnv(res);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Summary failed');
@@ -164,53 +168,107 @@ export function OverviewPage() {
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Link
               to="/quality"
-              className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 transition-colors hover:border-slate-600"
+              className="glass-card glass-card-hover relative overflow-hidden rounded-xl p-4"
             >
-              <div className="text-xs uppercase tracking-wider text-slate-400">{t('statMetrics')}</div>
-              <div className="mt-1 text-2xl font-semibold tabular-nums text-white">
+              <span aria-hidden="true" className="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-sky-400/80 to-cyan-300/30" />
+              <div className="flex items-center justify-between">
+                <div className="text-xs font-medium uppercase tracking-wider text-slate-400">{t('statMetrics')}</div>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true" className="text-sky-400">
+                  <path d="M4 19V5m5 14V9m5 10V7m5 12V11" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                </svg>
+              </div>
+              <div className="mt-2 text-3xl font-semibold tracking-tight tabular-nums text-white">
                 {data.summary.metrics_analyzed ?? 0}
               </div>
             </Link>
             <Link
               to="/explorer?tab=trends"
-              className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 transition-colors hover:border-slate-600"
+              className="glass-card glass-card-hover relative overflow-hidden rounded-xl p-4"
             >
-              <div className="text-xs uppercase tracking-wider text-slate-400">{t('statTrends')}</div>
-              <div className="mt-1 text-2xl font-semibold tabular-nums text-white">
+              <span aria-hidden="true" className="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-indigo-400/80 to-sky-400/30" />
+              <div className="flex items-center justify-between">
+                <div className="text-xs font-medium uppercase tracking-wider text-slate-400">{t('statTrends')}</div>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true" className="text-indigo-400">
+                  <path d="M3 17l6-6 4 4 8-8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </div>
+              <div className="mt-2 text-3xl font-semibold tracking-tight tabular-nums text-white">
                 {data.summary.trends ?? 0}
               </div>
             </Link>
             <Link
               to="/explorer?tab=trends"
-              className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 transition-colors hover:border-slate-600"
+              className="glass-card glass-card-hover relative overflow-hidden rounded-xl p-4"
             >
-              <div className="text-xs uppercase tracking-wider text-slate-400">{t('statShifts')}</div>
-              <div className="mt-1 text-2xl font-semibold tabular-nums text-white">
+              <span aria-hidden="true" className="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-violet-400/80 to-purple-400/30" />
+              <div className="flex items-center justify-between">
+                <div className="text-xs font-medium uppercase tracking-wider text-slate-400">{t('statShifts')}</div>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true" className="text-violet-400">
+                  <path d="M4 16h5l3-8h8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </div>
+              <div className="mt-2 text-3xl font-semibold tracking-tight tabular-nums text-white">
                 {data.summary.change_points ?? 0}
               </div>
             </Link>
             <Link
               to="/explorer?tab=correlations"
-              className="rounded-xl border border-slate-800 bg-slate-900/50 p-4 transition-colors hover:border-slate-600"
+              className="glass-card glass-card-hover relative overflow-hidden rounded-xl p-4"
             >
-              <div className="text-xs uppercase tracking-wider text-slate-400">{t('statCorrs')}</div>
-              <div className="mt-1 text-2xl font-semibold tabular-nums text-white">
+              <span aria-hidden="true" className="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-amber-400/80 to-teal-300/30" />
+              <div className="flex items-center justify-between">
+                <div className="text-xs font-medium uppercase tracking-wider text-slate-400">{t('statCorrs')}</div>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true" className="text-amber-400">
+                  <circle cx="7" cy="15" r="2.5" stroke="currentColor" strokeWidth="1.8" />
+                  <circle cx="17" cy="9" r="2.5" stroke="currentColor" strokeWidth="1.8" />
+                  <path d="M9.5 13.5l5-3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                </svg>
+              </div>
+              <div className="mt-2 text-3xl font-semibold tracking-tight tabular-nums text-white">
                 {data.summary.correlations ?? 0}
               </div>
             </Link>
           </div>
 
-          <section className="rounded-xl border border-slate-800 bg-slate-900/40 p-5">
+          <section className="glass-card rounded-xl p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-lg font-medium text-white">{t('summaryCardTitle')}</h2>
-              <button
-                type="button"
-                disabled={summaryBusy}
-                onClick={() => void handleSummary()}
-                className="rounded-lg bg-indigo-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
-              >
-                {summaryBusy ? t('loading') : t('generateSummary')}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.03] px-2.5 py-1.5 text-xs text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={plainMode}
+                    onChange={(e) => setPlainMode(e.target.checked)}
+                    className="rounded border-slate-600 bg-slate-950"
+                  />
+                  <span>{t('plainLanguageToggle')}</span>
+                </label>
+                <button
+                  type="button"
+                  disabled={summaryBusy}
+                  onClick={() => void handleSummary(plainMode)}
+                  className="rounded-lg bg-gradient-to-r from-sky-600 to-indigo-600 px-3.5 py-2 text-sm font-medium text-white shadow-sm hover:from-sky-500 hover:to-indigo-500 disabled:opacity-50"
+                >
+                  {summaryBusy ? t('loading') : t('generateSummary')}
+                </button>
+                <button
+                  type="button"
+                  disabled={summaryBusy}
+                  onClick={() => {
+                    setPlainMode(true);
+                    void handleSummary(true);
+                  }}
+                  className="rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-xs font-medium text-sky-200 hover:bg-sky-500/20 disabled:opacity-50"
+                >
+                  {t('explainSimplyBtn')}
+                </button>
+                <Link
+                  to="/assistant?settings=1"
+                  className="rounded-lg border border-white/[0.1] bg-white/[0.03] px-3 py-2 text-xs font-medium text-slate-300 hover:border-sky-400/40 hover:text-white"
+                >
+                  {t('llmConfigureBtn')}
+                </Link>
+              </div>
             </div>
             {summaryEnv && (
               <div className="mt-4 space-y-4">
@@ -219,21 +277,108 @@ export function OverviewPage() {
                   {summaryEnv.summary.sections.map((sec, idx) => (
                     <div
                       key={`${sec.category}-${idx}`}
-                      className="rounded-lg border border-slate-800 bg-slate-950/60 p-4"
+                      className="rounded-lg border border-white/[0.07] bg-[#060911]/70 p-4"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <h3 className="text-sm font-semibold text-white">{sec.title}</h3>
-                        <span className="rounded bg-slate-800 px-2 py-0.5 text-xs text-slate-300">
+                        <span className="rounded-md border border-white/[0.08] bg-white/[0.04] px-2 py-0.5 text-xs text-slate-300">
                           {sec.category}
                         </span>
                       </div>
                       <p className="mt-2 whitespace-pre-line text-sm text-slate-300">{sec.body}</p>
-                      <div className="mt-2 text-xs text-slate-400">
-                        {t('evidenceLabel')}: {sec.evidence_ids.join(', ')}
+                      <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs text-slate-400">
+                        <span>{t('evidenceLabel')}:</span>
+                        {sec.evidence_ids.map((eid) => {
+                          const info = summaryEnv.evidence_details?.[eid];
+                          const isOpen = expandedEvidence === `${idx}:${eid}`;
+                          return (
+                            <button
+                              key={eid}
+                              type="button"
+                              aria-expanded={isOpen}
+                              onClick={() =>
+                                setExpandedEvidence(isOpen ? null : `${idx}:${eid}`)
+                              }
+                              className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-[11px] transition-colors ${
+                                isOpen
+                                  ? 'border-sky-400/50 bg-sky-500/15 text-sky-200'
+                                  : 'border-white/[0.1] bg-white/[0.04] text-slate-300 hover:border-sky-400/40 hover:text-white'
+                              }`}
+                            >
+                              <span>{eid}</span>
+                              {info && (
+                                <span className="font-sans text-slate-400">· {info.title}</span>
+                              )}
+                            </button>
+                          );
+                        })}
                       </div>
+                      {sec.evidence_ids.map((eid) => {
+                        if (expandedEvidence !== `${idx}:${eid}`) return null;
+                        const info = summaryEnv.evidence_details?.[eid];
+                        if (!info) return null;
+                        return (
+                          <div
+                            key={`${eid}-detail`}
+                            className="mt-2 rounded-lg border border-sky-500/30 bg-sky-950/20 p-2.5 text-xs text-slate-200"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-medium text-white">
+                                {info.id} ({info.type}): {info.title}
+                              </span>
+                              <Link
+                                to={info.link}
+                                className="text-sky-300 underline hover:text-sky-200"
+                              >
+                                {t('inspectInExplorer')}
+                              </Link>
+                            </div>
+                            <div className="mt-1 tabular-nums text-slate-300">{info.detail}</div>
+                          </div>
+                        );
+                      })}
                     </div>
                   ))}
                 </div>
+                <p className="text-xs text-slate-400">{t('evidenceWhatIs')}</p>
+
+                {summaryEnv.references && summaryEnv.references.length > 0 && (
+                  <div className="rounded-lg border border-white/[0.08] bg-[#060911]/60 p-4 space-y-3">
+                    <div>
+                      <h3 className="text-sm font-semibold text-white">{t('summaryRefsTitle')}</h3>
+                      <p className="mt-0.5 text-xs text-slate-400">{t('summaryRefsSubtitle')}</p>
+                    </div>
+                    <div className="grid gap-3 md:grid-cols-2">
+                      {summaryEnv.references.map((ref) => (
+                        <div
+                          key={ref.topic_id}
+                          className="rounded-lg border border-white/[0.06] bg-white/[0.02] p-3 text-xs"
+                        >
+                          <div className="font-semibold text-slate-100">{ref.title}</div>
+                          <p className="mt-1 text-slate-400">{ref.summary}</p>
+                          <ul className="mt-2 space-y-1">
+                            {ref.sources.map((src) => (
+                              <li key={src.url}>
+                                <a
+                                  href={src.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1.5 text-sky-300 underline hover:text-sky-200"
+                                >
+                                  <span className="rounded border border-white/[0.1] bg-white/[0.04] px-1.5 py-0.5 text-[10px] no-underline text-slate-300">
+                                    {src.publisher}
+                                  </span>
+                                  <span>{src.title}</span>
+                                </a>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 <p className="text-xs text-slate-400">
                   {summaryEnv.summary.reliability_warning} ({summaryEnv.summary.mode} ·{' '}
                   {summaryEnv.model_id})
@@ -242,7 +387,7 @@ export function OverviewPage() {
             )}
           </section>
 
-          <section className="rounded-xl border border-slate-800 bg-slate-900/40 p-5">
+          <section className="glass-card rounded-xl p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 id="overview-trends-heading" className="text-lg font-medium text-white">
                 {t('statTrends')}
@@ -286,42 +431,67 @@ export function OverviewPage() {
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/70">
-                  {sortedTrends.map((row) => (
-                    <tr key={row.metric_id}>
-                      <td className="py-2 pr-4">
-                        <Link
-                          to={`/explorer?metric=${encodeURIComponent(row.metric_id)}`}
-                          className="font-medium text-slate-100 hover:text-indigo-300 hover:underline underline-offset-2"
-                        >
-                          {formatMetricLabel(metrics, row.metric_id, lang)}
-                        </Link>
-                        <div className="font-mono text-xs text-slate-400">{row.metric_id}</div>
-                      </td>
-                      <td className="py-2 pr-4">
-                        <span className="inline-block rounded bg-slate-800 px-2 py-0.5 text-xs text-slate-200">
-                          {row.verdict}
-                        </span>
-                      </td>
-                      <td className="py-2 pr-4 tabular-nums whitespace-nowrap text-slate-200">
-                        {row.slope_per_30d != null ? row.slope_per_30d.toFixed(3) : '—'}
-                      </td>
-                      <td className="py-2 pr-4 tabular-nums whitespace-nowrap text-slate-300">
-                        {row.mk_pvalue != null ? row.mk_pvalue.toFixed(4) : '—'}
-                      </td>
-                      <td className="py-2 pr-4 tabular-nums whitespace-nowrap text-slate-300">
-                        {Math.round(row.coverage * 100)}%
-                      </td>
-                      <td className="py-2 whitespace-nowrap text-xs">
-                        <Link
-                          to={`/compare?metric=${encodeURIComponent(row.metric_id)}`}
-                          className="text-indigo-400 hover:text-indigo-300 hover:underline"
-                        >
-                          {t('compareAction')}
-                        </Link>
-                      </td>
-                    </tr>
-                  ))}
+                <tbody className="divide-y divide-white/[0.06]">
+                  {sortedTrends.map((row) => {
+                    const vLow = row.verdict.toLowerCase();
+                    const pillCls = vLow.includes('increas') || vLow.includes('up')
+                      ? 'border-sky-500/30 bg-sky-500/10 text-sky-200'
+                      : vLow.includes('decreas') || vLow.includes('down')
+                        ? 'border-amber-500/30 bg-amber-500/10 text-amber-200'
+                        : 'border-white/[0.08] bg-white/[0.04] text-slate-300';
+                    const slopeGlyph =
+                      row.slope_per_30d == null
+                        ? ''
+                        : row.slope_per_30d > 0
+                          ? '↗ '
+                          : row.slope_per_30d < 0
+                            ? '↘ '
+                            : '→ ';
+                    const covPct = Math.max(0, Math.min(100, Math.round(row.coverage * 100)));
+                    return (
+                      <tr key={row.metric_id} className="transition-colors hover:bg-white/[0.025]">
+                        <td className="py-2.5 pr-4">
+                          <Link
+                            to={`/explorer?metric=${encodeURIComponent(row.metric_id)}`}
+                            className="font-medium text-slate-100 hover:text-sky-300 hover:underline underline-offset-2"
+                          >
+                            {formatMetricLabel(metrics, row.metric_id, lang)}
+                          </Link>
+                          <div className="font-mono text-xs text-slate-400">{row.metric_id}</div>
+                        </td>
+                        <td className="py-2.5 pr-4">
+                          <span className={`inline-block rounded-md border px-2 py-0.5 text-xs ${pillCls}`}>
+                            {row.verdict}
+                          </span>
+                        </td>
+                        <td className="py-2.5 pr-4 tabular-nums whitespace-nowrap text-slate-200">
+                          {row.slope_per_30d != null ? `${slopeGlyph}${formatNumber(row.slope_per_30d, 3, lang)}` : '-'}
+                        </td>
+                        <td className="py-2.5 pr-4 tabular-nums whitespace-nowrap text-slate-300">
+                          {row.mk_pvalue != null ? formatNumber(row.mk_pvalue, 4, lang) : '-'}
+                        </td>
+                        <td className="py-2.5 pr-4 tabular-nums whitespace-nowrap text-slate-300">
+                          <div className="flex items-center gap-2">
+                            <div className="h-1.5 w-14 overflow-hidden rounded-full bg-white/[0.08]" aria-hidden="true">
+                              <div
+                                className="h-full rounded-full bg-gradient-to-r from-sky-400 to-indigo-400"
+                                style={{ width: `${covPct}%` }}
+                              />
+                            </div>
+                            <span>{covPct}%</span>
+                          </div>
+                        </td>
+                        <td className="py-2.5 whitespace-nowrap text-xs">
+                          <Link
+                            to={`/compare?metric=${encodeURIComponent(row.metric_id)}`}
+                            className="text-sky-400 hover:text-sky-300 hover:underline"
+                          >
+                            {t('compareAction')}
+                          </Link>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

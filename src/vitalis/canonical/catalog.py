@@ -106,10 +106,19 @@ class Catalog:
     def loinc_index(self) -> dict[str, str]:
         """loinc_code -> metric_id for offline FHIR Bundle file imports."""
         out: dict[str, str] = {}
+        ambiguous: set[str] = set()
         for metric in self.metrics.values():
             code = metric.loinc_code.strip()
-            if code and not code.startswith("X-"):
-                out.setdefault(code, metric.metric_id)
+            if not code or code.startswith("X-"):
+                continue
+            if code in out and out[code] != metric.metric_id:
+                ambiguous.add(code)
+            else:
+                out[code] = metric.metric_id
+        # Ambiguous LOINC codes are omitted: a FHIR record must never be silently
+        # assigned to one of two possible metrics.
+        for code in ambiguous:
+            out.pop(code, None)
         return out
 
     def iter_rows(self) -> Iterator[Metric]:

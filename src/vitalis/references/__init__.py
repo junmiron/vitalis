@@ -6,6 +6,7 @@ from .catalog import (
     ReferenceCatalogError,
     ReferenceEntry,
     ReferenceLink,
+    build_pair_educational_links,
     load_reference_catalog,
 )
 
@@ -15,5 +16,6 @@ __all__ = [
     "ReferenceCatalogError",
     "ReferenceEntry",
     "ReferenceLink",
+    "build_pair_educational_links",
     "load_reference_catalog",
 ]

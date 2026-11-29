@@ -1,10 +1,25 @@
 /* AUTO-GENERATED from FastAPI OpenAPI schema via scripts/gen_api_types.py — DO NOT EDIT. */
 
+export interface AssistantChart {
+  title: string;
+  chart_type?: "line" | "bar";
+  x_labels?: Array<string>;
+  series?: Array<AssistantChartSeries>;
+  subtitle?: string | null;
+}
+
+export interface AssistantChartSeries {
+  name: string;
+  unit?: string;
+  data?: Array<number | null>;
+}
+
 export interface AssistantChatRequest {
   question: string;
   history?: Array<ChatTurn>;
   window_days?: number;
   language?: "en" | "es";
+  research_preview?: boolean;
 }
 
 export interface AssistantChatResponse {
@@ -14,11 +29,16 @@ export interface AssistantChatResponse {
   reference_topics?: Array<string>;
   references?: Array<Record<string, unknown>>;
   tool_traces?: Array<Record<string, unknown>>;
+  charts?: Array<AssistantChart>;
   reliability_warning: string;
   medical_disclaimer: string;
   language: "en" | "es";
-  mode: "llm" | "deterministic" | "refusal";
+  mode: "llm" | "deterministic" | "refusal" | "experimental_unavailable" | "experimental_blocked";
   model_id: string;
+  research_preview?: boolean;
+  preview_notice?: string | null;
+  research_preview_payload?: ResearchPreviewPayload | null;
+  compliance_audit?: ComplianceAuditOut | null;
 }
 
 export interface Body_import_data_archive_v1_import_post {
@@ -46,6 +66,15 @@ export interface ChangePointRow {
 export interface ChatTurn {
   role: "user" | "assistant";
   content: string;
+}
+
+export interface ComplianceAuditOut {
+  checked_numbers?: number;
+  citations_verified?: number;
+  causal_violations?: number;
+  clinical_violations?: number;
+  retries?: number;
+  loopback_only?: boolean;
 }
 
 export interface ConnectorInfo {
@@ -80,7 +109,16 @@ export interface HealthResponse {
   metrics_catalog?: number;
   llm_reachable?: boolean;
   llm_models?: Array<string>;
+  research_preview_enabled?: boolean;
   csrf_token?: string;
+}
+
+export interface HypothesisCardOut {
+  kind: string;
+  hypothesis: string;
+  supporting_evidence_ids?: Array<string>;
+  counter_evidence_or_limits: string;
+  next_data_check: string;
 }
 
 export interface ImportResponse {
@@ -95,6 +133,39 @@ export interface ImportResponse {
   quarantined_count?: number;
   quarantined?: Array<Record<string, unknown>>;
   warnings?: Array<string>;
+}
+
+export interface LLMConfigResponse {
+  base_url: string;
+  model: string;
+  available_models?: Array<string>;
+  reachable?: boolean;
+  temperature?: number;
+  top_p?: number;
+  top_k?: number;
+  max_tokens?: number;
+  auto_fallback_to_first_loaded?: boolean;
+}
+
+export interface LLMConfigUpdateRequest {
+  base_url: string;
+  model: string;
+  temperature?: number;
+  top_p?: number;
+  top_k?: number;
+  max_tokens?: number;
+  auto_fallback_to_first_loaded?: boolean;
+}
+
+export interface LLMTestRequest {
+  base_url?: string | null;
+}
+
+export interface LLMTestResponse {
+  reachable: boolean;
+  base_url: string;
+  models?: Array<string>;
+  error?: string | null;
 }
 
 export interface LabResolveRequest {
@@ -116,6 +187,14 @@ export interface LabUploadResponse {
   reported_at?: string | null;
   queued: number;
   warnings?: Array<string>;
+}
+
+export interface LiteratureCardOut {
+  topic_id: string;
+  title: string;
+  general_concept: string;
+  scope_note: string;
+  sources?: Array<Record<string, string>>;
 }
 
 export interface ManualEntryRequest {
@@ -192,6 +271,8 @@ export interface PeriodComparisonResponse {
   mann_whitney_p?: number | null;
   cliffs_delta?: number | null;
   weekday_profile?: Array<Record<string, unknown>>;
+  series_a?: Array<SeriesPointRow>;
+  series_b?: Array<SeriesPointRow>;
 }
 
 export interface PurgeRequest {
@@ -214,6 +295,30 @@ export interface QualityRow {
   sources?: Array<string>;
 }
 
+export interface ResearchPreviewConfigRequest {
+  enabled: boolean;
+  acknowledged?: boolean;
+  notice_version?: string;
+}
+
+export interface ResearchPreviewConfigResponse {
+  enabled: boolean;
+  acknowledged_at?: string | null;
+  notice_version?: string;
+}
+
+export interface ResearchPreviewPayload {
+  observed_summary: string;
+  observed_evidence_ids?: Array<string>;
+  hypotheses?: Array<HypothesisCardOut>;
+  literature_cards?: Array<LiteratureCardOut>;
+  questions_for_professional?: Array<string>;
+  preview_notice: string;
+  reliability_warning: string;
+  medical_disclaimer: string;
+  language?: "en" | "es";
+}
+
 export interface SeriesPointRow {
   date: string;
   value: number;
@@ -231,6 +336,7 @@ export interface SeriesResponse {
 export interface SummarizeRequest {
   window_days?: number;
   language?: "en" | "es";
+  plain_language?: boolean;
 }
 
 export interface TrendRow {

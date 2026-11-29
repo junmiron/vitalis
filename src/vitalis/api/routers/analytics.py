@@ -258,6 +258,21 @@ def compare_metric_periods(
         period_b_start=b_start,
         period_b_end=b_end,
     )
+    series_a: list[SeriesPointRow] = []
+    series_b: list[SeriesPointRow] = []
+    for row in df.sort_values("ts").itertuples(index=False):
+        d = row.ts.date()
+        pt = SeriesPointRow(
+            date=d,
+            value=round(float(row.value), 4),
+            unit=str(row.unit),
+            source_system=str(row.source_system),
+        )
+        if a_start <= d <= a_end:
+            series_a.append(pt)
+        elif b_start <= d <= b_end:
+            series_b.append(pt)
+
     return PeriodComparisonResponse(
         metric_id=comp.metric_id,
         period_a_start=comp.period_a_start,
@@ -278,6 +293,8 @@ def compare_metric_periods(
         mann_whitney_p=None if comp.mann_whitney_p is None else round(comp.mann_whitney_p, 5),
         cliffs_delta=None if comp.cliffs_delta is None else round(comp.cliffs_delta, 4),
         weekday_profile=weekday_profile(df),
+        series_a=series_a,
+        series_b=series_b,
     )
 
 

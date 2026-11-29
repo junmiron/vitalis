@@ -19,6 +19,7 @@ class HealthResponse(BaseModel):
     metrics_catalog: int = 0
     llm_reachable: bool = False
     llm_models: list[str] = Field(default_factory=list)
+    research_preview_enabled: bool = False
     csrf_token: str = ""
 
 
@@ -179,6 +180,8 @@ class PeriodComparisonResponse(BaseModel):
     mann_whitney_p: float | None = None
     cliffs_delta: float | None = None
     weekday_profile: list[dict[str, Any]] = Field(default_factory=list)
+    series_a: list[SeriesPointRow] = Field(default_factory=list)
+    series_b: list[SeriesPointRow] = Field(default_factory=list)
 
 
 class LabUploadResponse(BaseModel):
@@ -205,18 +208,83 @@ class LabResolveResponse(BaseModel):
 class SummarizeRequest(BaseModel):
     window_days: int = Field(default=90, ge=14, le=365)
     language: Literal["en", "es"] = "en"
+    plain_language: bool = False
 
 
 class ChatTurn(BaseModel):
     role: Literal["user", "assistant"]
-    content: str
+    content: str = Field(max_length=1200)
+
+
+class ResearchPreviewConfigRequest(BaseModel):
+    enabled: bool
+    acknowledged: bool = False
+    notice_version: str = "1.0"
+
+
+class ResearchPreviewConfigResponse(BaseModel):
+    enabled: bool
+    acknowledged_at: str | None = None
+    notice_version: str = "1.0"
+
+
+class HypothesisCardOut(BaseModel):
+    kind: str
+    hypothesis: str
+    supporting_evidence_ids: list[str] = Field(default_factory=list)
+    counter_evidence_or_limits: str
+    next_data_check: str
+
+
+class LiteratureCardOut(BaseModel):
+    topic_id: str
+    title: str
+    general_concept: str
+    scope_note: str
+    sources: list[dict[str, str]] = Field(default_factory=list)
+
+
+class ResearchPreviewPayload(BaseModel):
+    observed_summary: str
+    observed_evidence_ids: list[str] = Field(default_factory=list)
+    hypotheses: list[HypothesisCardOut] = Field(default_factory=list)
+    literature_cards: list[LiteratureCardOut] = Field(default_factory=list)
+    questions_for_professional: list[str] = Field(default_factory=list)
+    preview_notice: str
+    reliability_warning: str
+    medical_disclaimer: str
+    language: Literal["en", "es"] = "en"
+
+
+class ComplianceAuditOut(BaseModel):
+    checked_numbers: int = 0
+    citations_verified: int = 0
+    causal_violations: int = 0
+    clinical_violations: int = 0
+    retries: int = 0
+    loopback_only: bool = True
 
 
 class AssistantChatRequest(BaseModel):
     question: str = Field(min_length=2, max_length=1000)
-    history: list[ChatTurn] = Field(default_factory=list)
+    history: list[ChatTurn] = Field(default_factory=list, max_length=8)
     window_days: int = Field(default=90, ge=14, le=365)
     language: Literal["en", "es"] = "en"
+    research_preview: bool = False
+
+
+class AssistantChartSeries(BaseModel):
+    name: str
+    unit: str = ""
+    data: list[float | None] = Field(default_factory=list)
+
+
+class AssistantChart(BaseModel):
+    title: str
+    chart_type: Literal["line", "bar"] = "line"
+    x_labels: list[str] = Field(default_factory=list)
+    series: list[AssistantChartSeries] = Field(default_factory=list)
+    subtitle: str | None = None
 
 
 class AssistantChatResponse(BaseModel):
@@ -226,11 +294,55 @@ class AssistantChatResponse(BaseModel):
     reference_topics: list[str] = Field(default_factory=list)
     references: list[dict[str, Any]] = Field(default_factory=list)
     tool_traces: list[dict[str, Any]] = Field(default_factory=list)
+    charts: list[AssistantChart] = Field(default_factory=list)
     reliability_warning: str
     medical_disclaimer: str
     language: Literal["en", "es"]
-    mode: Literal["llm", "deterministic", "refusal"]
+    mode: Literal[
+        "llm",
+        "deterministic",
+        "refusal",
+        "experimental_unavailable",
+        "experimental_blocked",
+    ]
     model_id: str
+    research_preview: bool = False
+    preview_notice: str | None = None
+    research_preview_payload: ResearchPreviewPayload | None = None
+    compliance_audit: ComplianceAuditOut | None = None
+
+
+class LLMConfigResponse(BaseModel):
+    base_url: str
+    model: str
+    available_models: list[str] = Field(default_factory=list)
+    reachable: bool = False
+    temperature: float = 0.15
+    top_p: float = 0.9
+    top_k: int = 40
+    max_tokens: int = 1400
+    auto_fallback_to_first_loaded: bool = True
+
+
+class LLMConfigUpdateRequest(BaseModel):
+    base_url: str = Field(min_length=7, max_length=256)
+    model: str = Field(min_length=1, max_length=200)
+    temperature: float = Field(default=0.15, ge=0.0, le=2.0)
+    top_p: float = Field(default=0.9, ge=0.05, le=1.0)
+    top_k: int = Field(default=40, ge=0, le=200)
+    max_tokens: int = Field(default=1400, ge=128, le=8192)
+    auto_fallback_to_first_loaded: bool = True
+
+
+class LLMTestRequest(BaseModel):
+    base_url: str | None = None
+
+
+class LLMTestResponse(BaseModel):
+    reachable: bool
+    base_url: str
+    models: list[str] = Field(default_factory=list)
+    error: str | None = None
 
 
 class PurgeRequest(BaseModel):

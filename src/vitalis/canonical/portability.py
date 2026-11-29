@@ -128,17 +128,16 @@ def import_archive(store: DuckDBStore, archive_bytes: bytes) -> dict[str, Any]:
                         store._conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
                     )
                 _advance_sequences(store)
+                verification = store.verify_audit_chain()
+                if not verification.ok:
+                    raise PortabilityError(
+                        f"restored audit chain failed verification at seq={verification.broken_seq}: "
+                        f"{verification.reason}"
+                    )
                 store._conn.execute("COMMIT")
             except Exception:
                 store._conn.execute("ROLLBACK")
                 raise
-
-        verification = store.verify_audit_chain()
-        if not verification.ok:
-            raise PortabilityError(
-                f"restored audit chain failed verification at seq={verification.broken_seq}: "
-                f"{verification.reason}"
-            )
         return {
             "status": "ok",
             "archive_sha256": hashlib.sha256(archive_bytes).hexdigest(),

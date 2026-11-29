@@ -107,7 +107,9 @@ def _check_differential(extraction: LabExtraction, result: LabQcResult) -> None:
         groups.setdefault(group, []).append(candidate)
     if len(groups) < 2:
         return
-    total = sum(_canonical_value(group[0]) or 0.0 for group in groups.values())
+    total = sum(
+        _canonical_value(candidate) or 0.0 for group in groups.values() for candidate in group
+    )
     if 95.0 <= total <= 105.0:
         return
     message = f"WBC differential sums to {total:g}% (expected 95-105%)"

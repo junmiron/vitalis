@@ -130,7 +130,111 @@ class DuckDBStore:
 
     def init_schema(self) -> None:
         with self._lock:
+            self._migrate_legacy_schema()
             self._conn.execute(SCHEMA_PATH.read_text(encoding="utf-8"))
+
+    def _migrate_legacy_schema(self) -> None:
+        """Upgrade legacy v1 schemas or drop obsolete/stale tables cleanly."""
+        try:
+            tables = {row[0] for row in self._conn.execute("SHOW TABLES").fetchall()}
+        except Exception:
+            return
+
+        if not tables:
+            return
+
+        # 1. Reference tables: source_alias & metric (safe to drop/recreate; sync_catalog repopulates)
+        if "source_alias" in tables:
+            cols = {row[0] for row in self._conn.execute("DESCRIBE source_alias").fetchall()}
+            if "source_code" not in cols:
+                self._conn.execute("DROP TABLE source_alias")
+
+        if "metric" in tables:
+            cols = {row[0] for row in self._conn.execute("DESCRIBE metric").fetchall()}
+            if "domains" in cols or "priority" in cols:
+                self._conn.execute("DROP TABLE metric")
+
+        # 2. Legacy v1 lab tables migration
+        if "lab_observation" in tables:
+            cols = {row[0] for row in self._conn.execute("DESCRIBE lab_observation").fetchall()}
+            if "lab_id" not in cols:
+                self._conn.execute("""
+                    CREATE TABLE IF NOT EXISTS lab_observation_v2 (
+                        lab_id             VARCHAR PRIMARY KEY,
+                        metric_id          VARCHAR NOT NULL,
+                        panel              VARCHAR NOT NULL DEFAULT 'labs',
+                        report_id          VARCHAR NOT NULL,
+                        value              DOUBLE NOT NULL,
+                        unit               VARCHAR NOT NULL,
+                        ref_low            DOUBLE,
+                        ref_high           DOUBLE,
+                        ref_text           VARCHAR,
+                        method             VARCHAR,
+                        flag_raw           VARCHAR,
+                        mapping_confidence DOUBLE,
+                        extract_confidence DOUBLE,
+                        reported_at        TIMESTAMPTZ NOT NULL
+                    );
+                """)
+                self._conn.execute("""
+                    INSERT OR IGNORE INTO lab_observation_v2
+                    SELECT
+                        COALESCE(report_id || '-' || metric_id || '-' || strftime(reported_at, '%Y%m%d%H%M%S'), 'lab-' || CAST(obs_id AS VARCHAR)) AS lab_id,
+                        metric_id,
+                        COALESCE(panel, 'labs'),
+                        report_id,
+                        value,
+                        unit,
+                        ref_low,
+                        ref_high,
+                        ref_text,
+                        method,
+                        flag_raw,
+                        mapping_confidence,
+                        extract_confidence,
+                        reported_at
+                    FROM lab_observation;
+                """)
+                self._conn.execute("DROP TABLE lab_observation")
+                self._conn.execute("ALTER TABLE lab_observation_v2 RENAME TO lab_observation")
+
+        if "lab_panel" in tables:
+            cols = {row[0] for row in self._conn.execute("DESCRIBE lab_panel").fetchall()}
+            if "panel_name" not in cols:
+                self._conn.execute("""
+                    CREATE TABLE IF NOT EXISTS lab_panel_v2 (
+                        report_id   VARCHAR PRIMARY KEY,
+                        panel_name  VARCHAR NOT NULL,
+                        reported_at TIMESTAMPTZ NOT NULL,
+                        source_name VARCHAR
+                    );
+                """)
+                self._conn.execute("""
+                    INSERT OR IGNORE INTO lab_panel_v2
+                    SELECT
+                        report_id,
+                        COALESCE(lab_name, 'labs') AS panel_name,
+                        reported_at,
+                        'lab_pdf' AS source_name
+                    FROM lab_panel;
+                """)
+                self._conn.execute("DROP TABLE lab_panel")
+                self._conn.execute("ALTER TABLE lab_panel_v2 RENAME TO lab_panel")
+
+        # 3. Clean up obsolete v1 prohibited clinical / legacy tables
+        legacy_tables = (
+            "anomaly_event",
+            "change_point",
+            "correlation_finding",
+            "daily_features",
+            "evidence_packet",
+            "score_snapshot",
+            "trend_artifact",
+            "triage_event",
+        )
+        for lt in legacy_tables:
+            if lt in tables:
+                self._conn.execute(f"DROP TABLE IF EXISTS {lt}")
 
     def cursor(self) -> duckdb.DuckDBPyConnection:
         """Return a thread-safe cursor clone sharing the single database instance."""
@@ -791,15 +895,14 @@ class DuckDBStore:
         return out
 
     def verify_audit_chain(self) -> AuditVerification:
-        cur = self.cursor()
-        try:
-            rows = cur.execute(
+        # Use the primary connection: a cursor clone cannot see an open transaction's
+        # uncommitted rows, which made archive restore verification a no-op.
+        with self._lock:
+            rows = self._conn.execute(
                 "SELECT seq, CAST(ts AT TIME ZONE 'UTC' AS TIMESTAMP), event_type, actor, entity, "
                 "detail, prev_hash, row_hash "
                 "FROM audit_log ORDER BY seq ASC"
             ).fetchall()
-        finally:
-            cur.close()
         expected_prev = "0" * 64
         for idx, r in enumerate(rows):
             seq = int(r[0])

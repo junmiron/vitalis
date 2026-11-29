@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   api,
@@ -8,8 +8,10 @@ import {
   type TrendRow,
 } from '../api/client';
 import { EmptyState, ErrorNote, Loading, formatMetricLabel } from '../components/Feedback';
+import { DualMetricChart } from '../components/DualMetricChart';
 import { TrendChart } from '../components/TrendChart';
 import { useI18n } from '../i18n/LanguageProvider';
+import { formatNumber } from '../lib/format';
 
 type CorrSortKey = 'pair' | 'lag_days' | 'rho' | 'q_value' | 'n_days' | 'stability';
 
@@ -47,6 +49,14 @@ export function ExplorerPage() {
   const [pairBusy, setPairBusy] = useState(false);
   const [pairChecked, setPairChecked] = useState(false);
   const [pairResult, setPairResult] = useState<CorrelationRow | null>(null);
+  const pairRequestRef = useRef(0);
+  function clearPairResult() {
+    pairRequestRef.current += 1;
+    setPairResult(null);
+    setPairChecked(false);
+    setPairBusy(false);
+  }
+  const [pairSeries, setPairSeries] = useState<{ a: SeriesResponse; b: SeriesResponse } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -105,23 +115,47 @@ export function ExplorerPage() {
     return () => ctrl.abort();
   }, [selected, windowDays, lang]);
 
+  useEffect(() => {
+    if (tab !== 'correlations' || !pairA || !pairB || pairA === pairB) {
+      setPairSeries(null);
+      return;
+    }
+    const ctrl = new AbortController();
+    Promise.all([
+      api.series(pairA, 180, ctrl.signal),
+      api.series(pairB, 180, ctrl.signal),
+    ])
+      .then(([a, b]) => {
+        if (!ctrl.signal.aborted) setPairSeries({ a, b });
+      })
+      .catch(() => {
+        if (!ctrl.signal.aborted) setPairSeries(null);
+      });
+    return () => ctrl.abort();
+  }, [tab, pairA, pairB]);
+
   function updateQuery(nextTab: 'trends' | 'correlations', nextMetric: string, nextWin: number) {
     setSearchParams({ tab: nextTab, metric: nextMetric, window: String(nextWin) }, { replace: true });
   }
 
   async function runPairCheck(aId = pairA, bId = pairB) {
     if (aId === bId) return;
+    const requestId = ++pairRequestRef.current;
     setPairBusy(true);
     setPairChecked(false);
+    setPairResult(null);
     setError(null);
     try {
       const res = await api.correlationPair(aId, bId, confounder || undefined, 180);
+      if (requestId !== pairRequestRef.current) return;
       setPairResult(res);
       setPairChecked(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error');
+      if (requestId === pairRequestRef.current) {
+        setError(err instanceof Error ? err.message : 'Error');
+      }
     } finally {
-      setPairBusy(false);
+      if (requestId === pairRequestRef.current) setPairBusy(false);
     }
   }
 
@@ -237,7 +271,7 @@ export function ExplorerPage() {
 
           {series && (series.points?.length ?? 0) > 0 ? (
             <div
-              className={`rounded-xl border border-slate-800 bg-slate-900/40 p-5 transition-opacity ${
+              className={`glass-card rounded-xl p-5 transition-opacity ${
                 seriesLoading ? 'opacity-60' : 'opacity-100'
               }`}
             >
@@ -259,7 +293,7 @@ export function ExplorerPage() {
                     <span className="text-xs text-slate-400">{t('labelSlope30d')}: </span>
                     <span className="font-medium tabular-nums text-white">
                       {trend.slope_per_30d != null
-                        ? `${trend.slope_per_30d.toFixed(3)} ${series.unit}`
+                        ? `${formatNumber(trend.slope_per_30d, 3, lang)} ${series.unit}`
                         : '—'}
                     </span>
                   </div>
@@ -267,14 +301,14 @@ export function ExplorerPage() {
                     <span className="text-xs text-slate-400">{t('labelCi95')}: </span>
                     <span className="font-medium tabular-nums text-white">
                       {trend.ci_low != null && trend.ci_high != null
-                        ? `[${trend.ci_low.toFixed(2)}, ${trend.ci_high.toFixed(2)}]`
+                        ? `[${formatNumber(trend.ci_low, 2, lang)}, ${formatNumber(trend.ci_high, 2, lang)}]`
                         : '—'}
                     </span>
                   </div>
                   <div>
                     <span className="text-xs text-slate-400">{t('labelHamedRaoP')}: </span>
                     <span className="font-medium tabular-nums text-white">
-                      {trend.mk_pvalue != null ? trend.mk_pvalue.toFixed(4) : '—'}
+                      {trend.mk_pvalue != null ? formatNumber(trend.mk_pvalue, 4, lang) : '-'}
                     </span>
                   </div>
                 </div>
@@ -333,12 +367,12 @@ export function ExplorerPage() {
           <div className="rounded-lg border border-amber-900/50 bg-amber-950/20 p-3 text-xs text-amber-200">
             {t('corrPolicyNotice')}
           </div>
-          <div className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-800 bg-slate-900/40 p-5">
+          <div className="glass-card flex flex-wrap items-end gap-3 rounded-xl p-5">
             <label className="flex flex-col gap-1 text-xs text-slate-400">
               {t('labelMetricA')}
               <select
                 value={pairA}
-                onChange={(e) => setPairA(e.target.value)}
+                onChange={(e) => { clearPairResult(); setPairA(e.target.value); }}
                 className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
               >
                 {metrics.map((m) => (
@@ -352,7 +386,7 @@ export function ExplorerPage() {
               {t('labelMetricB')}
               <select
                 value={pairB}
-                onChange={(e) => setPairB(e.target.value)}
+                onChange={(e) => { clearPairResult(); setPairB(e.target.value); }}
                 className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
               >
                 {metrics.map((m) => (
@@ -366,7 +400,7 @@ export function ExplorerPage() {
               {t('labelConfounder')}
               <select
                 value={confounder}
-                onChange={(e) => setConfounder(e.target.value)}
+                onChange={(e) => { clearPairResult(); setConfounder(e.target.value); }}
                 className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
               >
                 <option value="">{t('noneOption')}</option>
@@ -402,9 +436,19 @@ export function ExplorerPage() {
               {t('pairResultPrefix')} —{' '}
               <strong>{formatMetricLabel(metrics, pairResult.a_metric, lang)}</strong> &{' '}
               <strong>{formatMetricLabel(metrics, pairResult.b_metric, lang)}</strong>: rho=
-              {pairResult.rho.toFixed(3)}, lag={pairResult.lag_days}d, n={pairResult.n_days} (
+              {formatNumber(pairResult.rho, 3, lang)}, lag={pairResult.lag_days}d, n={pairResult.n_days} (
               {pairResult.stability}).
             </div>
+          )}
+
+          {pairSeries && pairA !== pairB && (
+            <DualMetricChart
+              seriesA={pairSeries.a}
+              seriesB={pairSeries.b}
+              labelA={formatMetricLabel(metrics, pairA, lang)}
+              labelB={formatMetricLabel(metrics, pairB, lang)}
+              lagDays={pairResult?.lag_days}
+            />
           )}
 
           {sortedCorrs.length === 0 ? (
@@ -460,22 +504,28 @@ export function ExplorerPage() {
                   {sortedCorrs.map((c) => (
                     <tr
                       key={`${c.a_metric}-${c.b_metric}-${c.lag_days}`}
-                      onClick={() => {
-                        setPairA(c.a_metric);
-                        setPairB(c.b_metric);
-                        void runPairCheck(c.a_metric, c.b_metric);
-                      }}
-                      className="cursor-pointer hover:bg-slate-800/40"
+                      className="hover:bg-slate-800/40"
                     >
                       <td className="py-2 pr-4 text-slate-200">
-                        <span className="font-medium">{formatMetricLabel(metrics, c.a_metric, lang)}</span>
-                        <span className="mx-1.5 text-slate-400">↔</span>
-                        <span className="font-medium">{formatMetricLabel(metrics, c.b_metric, lang)}</span>
+                        <button
+                          type="button"
+                          aria-label={`${formatMetricLabel(metrics, c.a_metric, lang)} - ${formatMetricLabel(metrics, c.b_metric, lang)}`}
+                          onClick={() => {
+                            setPairA(c.a_metric);
+                            setPairB(c.b_metric);
+                            void runPairCheck(c.a_metric, c.b_metric);
+                          }}
+                          className="text-left hover:underline"
+                        >
+                          <span className="font-medium">{formatMetricLabel(metrics, c.a_metric, lang)}</span>
+                          <span className="mx-1.5 text-slate-400">↔</span>
+                          <span className="font-medium">{formatMetricLabel(metrics, c.b_metric, lang)}</span>
+                        </button>
                       </td>
                       <td className="py-2 pr-4 tabular-nums whitespace-nowrap text-slate-300">{c.lag_days}</td>
-                      <td className="py-2 pr-4 tabular-nums whitespace-nowrap text-slate-200">{c.rho.toFixed(3)}</td>
+                      <td className="py-2 pr-4 tabular-nums whitespace-nowrap text-slate-200">{formatNumber(c.rho, 3, lang)}</td>
                       <td className="py-2 pr-4 tabular-nums whitespace-nowrap text-slate-300">
-                        {c.q_value != null ? c.q_value.toFixed(4) : '—'}
+                        {c.q_value != null ? formatNumber(c.q_value, 4, lang) : '-'}
                       </td>
                       <td className="py-2 pr-4 tabular-nums whitespace-nowrap text-slate-300">{c.n_days}</td>
                       <td className="py-2">

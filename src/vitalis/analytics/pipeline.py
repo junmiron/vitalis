@@ -66,10 +66,10 @@ def _compute_inputs_hash(
         df = daily[mid]
         h.update(mid.encode())
         for row in df[["ts", "value"]].itertuples(index=False):
-            h.update(f"|{row.ts}|{row.value:.6g}".encode())
+            h.update(f"|{row.ts}|{repr(float(row.value))}".encode())
     if not labs.empty:
         for row in labs[["metric_id", "reported_at", "value"]].itertuples(index=False):
-            h.update(f"|lab:{row.metric_id}:{row.reported_at}:{row.value:.6g}".encode())
+            h.update(f"|lab:{row.metric_id}:{row.reported_at}:{repr(float(row.value))}".encode())
     return h.hexdigest()[:24]
 
 
@@ -208,14 +208,14 @@ def _hydrate_result_from_packet(
                     TrendResult(
                         metric_id=f.metric_id,
                         window_days=window_days,
-                        n_points=0,
+                        n_points=int(f.n_points or 0),
                         coverage=float(f.coverage or 0.0),
                         slope_per_30d=f.slope_per_30d,
                         ci_low=f.ci95[0] if f.ci95 else None,
                         ci_high=f.ci95[1] if f.ci95 else None,
-                        mk_stat=None,
+                        mk_stat=f.mk_stat,
                         mk_pvalue=f.mk_pvalue,
-                        mk_tau=None,
+                        mk_tau=f.mk_tau,
                         verdict=f.verdict or "insufficient_data",
                         pct_change=f.pct_change,
                         flags=list(f.flags),

@@ -150,6 +150,9 @@ class AppleExportImporter:
         quarantine: dict[tuple[str, str], QuarantineEntry] = {}
         buckets: dict[tuple[str, date], _RunningBucket] = {}
         sleep_samples: list[RawAppleRecord] = []
+        # Apple exports can repeat the same sample from multiple devices (phone + watch).
+        # sourceName is deliberately excluded: it does not make a measurement distinct.
+        seen: set[tuple[str | None, ...]] = set()
 
         def flag(reason: str, code: str, rec: RawAppleRecord) -> None:
             key = (reason, code or "unknown")
@@ -165,6 +168,17 @@ class AppleExportImporter:
                 entry.count += 1
 
         for rec in iter_export_records(xml_stream):
+            key = (
+                rec.type_id,
+                rec.start_dt.isoformat() if rec.start_dt else None,
+                rec.end_dt.isoformat() if rec.end_dt else None,
+                rec.value_raw or "",
+                rec.unit or "",
+            )
+            if key in seen:
+                report.skipped_existing += 1
+                continue
+            seen.add(key)
             report.records_total += 1
             if rec.type_id == SLEEP_TYPE_ID:
                 sleep_samples.append(rec)

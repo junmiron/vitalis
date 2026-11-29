@@ -6,6 +6,9 @@ import type {
   CorrelationRow,
   HealthResponse,
   ImportResponse,
+  LLMConfigResponse,
+  LLMConfigUpdateRequest,
+  LLMTestResponse,
   LabResolveRequest,
   LabResolveResponse,
   LabUploadResponse,
@@ -17,20 +20,30 @@ import type {
   PeriodComparisonResponse,
   PurgeResponse,
   QualityRow,
+  ResearchPreviewConfigRequest,
+  ResearchPreviewConfigResponse,
   SeriesResponse,
   TrendRow,
 } from './schema.generated';
 
 export type {
+  AssistantChart,
+  AssistantChartSeries,
   AssistantChatRequest,
   AssistantChatResponse,
   ChangePointRow,
+  ComplianceAuditOut,
   ConnectorInfo,
   CorrelationRow,
   HealthResponse,
+  HypothesisCardOut,
   ImportResponse,
+  LLMConfigResponse,
+  LLMConfigUpdateRequest,
+  LLMTestResponse,
   LabResolveResponse,
   LabUploadResponse,
+  LiteratureCardOut,
   ManualEntryResponse,
   MetricBrief,
   OutlierRow,
@@ -38,6 +51,9 @@ export type {
   PeriodComparisonResponse,
   PurgeResponse,
   QualityRow,
+  ResearchPreviewConfigRequest,
+  ResearchPreviewConfigResponse,
+  ResearchPreviewPayload,
   SeriesPointRow,
   SeriesResponse,
   TrendRow,
@@ -122,6 +138,14 @@ export async function downloadBlob(path: string, filename: string, needsCsrf = f
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+export interface EvidenceDetailItem {
+  id: string;
+  type: string;
+  title: string;
+  detail: string;
+  link: string;
+}
+
 export interface SummaryEnvelope {
   summary: {
     headline: string;
@@ -140,6 +164,7 @@ export interface SummaryEnvelope {
     scope_note: string;
     sources: Array<{ title: string; publisher: string; url: string }>;
   }>;
+  evidence_details?: Record<string, EvidenceDetailItem>;
   model_id: string;
 }
 
@@ -227,13 +252,17 @@ export const api = {
     ),
   labTimeline: (signal?: AbortSignal) =>
     request<Array<Record<string, unknown>>>('/v1/labs/timeline', { signal }),
-  summarize: (windowDays: number, language: 'en' | 'es') =>
+  summarize: (windowDays: number, language: 'en' | 'es', plainLanguage = false) =>
     request<SummaryEnvelope>(
       '/v1/assistant/summarize',
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ window_days: windowDays, language }),
+        body: JSON.stringify({
+          window_days: windowDays,
+          language,
+          plain_language: plainLanguage,
+        }),
       },
       true,
     ),
@@ -290,6 +319,30 @@ export const api = {
   },
   auditEvents: (signal?: AbortSignal) =>
     request<Array<Record<string, unknown>>>('/v1/audit/events', { signal }),
+  llmConfig: (signal?: AbortSignal) =>
+    request<LLMConfigResponse>('/v1/assistant/llm-config', { signal }),
+  updateLlmConfig: (body: LLMConfigUpdateRequest) =>
+    request<LLMConfigResponse>(
+      '/v1/assistant/llm-config',
+      { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
+      true,
+    ),
+  testLlmConfig: (baseUrl?: string) =>
+    request<LLMTestResponse>(
+      '/v1/assistant/llm-config/test',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ base_url: baseUrl || null }),
+      },
+      true,
+    ),
+  setResearchPreview: (body: ResearchPreviewConfigRequest) =>
+    request<ResearchPreviewConfigResponse>(
+      '/v1/assistant/research-preview',
+      { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
+      true,
+    ),
   verifyAudit: () =>
     request<{ ok: boolean; checked: number; broken_seq: number | null; reason: string }>('/v1/audit/verify'),
   importArchive: (file: File) => {

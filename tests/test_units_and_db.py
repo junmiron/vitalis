@@ -125,3 +125,87 @@ def test_late_utc_observation_preserves_utc_date() -> None:
         df = store.daily_frames(["weight.kg"])["weight.kg"]
         assert df.shape[0] == 1
         assert df["ts"].dt.date.iloc[0] == late_utc.date()
+
+
+def test_legacy_v1_schema_auto_migration(tmp_path: Path) -> None:
+    """Ensure stores with legacy v1 schemas auto-migrate cleanly on initialization."""
+    db_file = tmp_path / "legacy.duckdb"
+    import duckdb
+
+    conn = duckdb.connect(str(db_file))
+    # Create legacy v1 table shapes
+    conn.execute("""
+        CREATE TABLE source_alias (
+            alias VARCHAR NOT NULL,
+            metric_id VARCHAR NOT NULL,
+            source_system VARCHAR NOT NULL,
+            PRIMARY KEY (source_system, alias)
+        );
+        CREATE TABLE metric (
+            metric_id VARCHAR PRIMARY KEY,
+            label_en VARCHAR NOT NULL,
+            label_es VARCHAR NOT NULL,
+            category VARCHAR NOT NULL,
+            domains VARCHAR,
+            loinc_code VARCHAR,
+            ucum_unit VARCHAR NOT NULL,
+            direction_of_good VARCHAR,
+            mcid_abs DOUBLE,
+            mcid_pct DOUBLE,
+            baseline_window_days INTEGER NOT NULL DEFAULT 60,
+            priority VARCHAR
+        );
+        CREATE TABLE lab_observation (
+            obs_id UBIGINT PRIMARY KEY,
+            metric_id VARCHAR NOT NULL,
+            panel VARCHAR NOT NULL DEFAULT 'labs',
+            report_id VARCHAR NOT NULL,
+            reported_at TIMESTAMPTZ NOT NULL,
+            value DOUBLE NOT NULL,
+            unit VARCHAR NOT NULL,
+            ref_low DOUBLE,
+            ref_high DOUBLE,
+            ref_text VARCHAR,
+            method VARCHAR,
+            flag_raw VARCHAR,
+            loinc_chosen VARCHAR,
+            mapping_confidence DOUBLE,
+            extract_confidence DOUBLE,
+            needs_review BOOLEAN,
+            page INTEGER
+        );
+        CREATE TABLE lab_panel (
+            report_id VARCHAR PRIMARY KEY,
+            lab_name VARCHAR,
+            collected_at TIMESTAMPTZ,
+            reported_at TIMESTAMPTZ NOT NULL,
+            source_file_hash VARCHAR,
+            n_markers INTEGER,
+            review_required BOOLEAN
+        );
+        CREATE TABLE triage_event (
+            event_id UBIGINT PRIMARY KEY
+        );
+    """)
+    conn.execute("INSERT INTO source_alias VALUES ('legacy_alias', 'weight.kg', 'renpho_csv')")
+    conn.execute(
+        "INSERT INTO lab_panel (report_id, lab_name, reported_at) VALUES ('REP1', 'Quest', '2026-01-01 10:00:00Z')"
+    )
+    conn.execute(
+        "INSERT INTO lab_observation (obs_id, metric_id, panel, report_id, reported_at, value, unit) "
+        "VALUES (1, 'lab.ldl', 'lipids', 'REP1', '2026-01-01 10:00:00Z', 2.8, 'mmol/L')"
+    )
+    conn.close()
+
+    # Now open with DuckDBStore: it must auto-migrate without raising BinderException
+    catalog = load_catalog(CATALOG_PATH)
+    with DuckDBStore(db_file) as store:
+        store.sync_catalog(catalog)
+        labs = store.lab_series(["lab.ldl"])
+        assert not labs.empty
+        assert labs.iloc[0]["value"] == 2.8
+        assert "lab_id" in labs.columns
+        # triage_event should have been dropped
+        tables = {t[0] for t in store.cursor().execute("SHOW TABLES").fetchall()}
+        assert "triage_event" not in tables
+        assert "source_alias" in tables

@@ -51,6 +51,9 @@ class Finding(BaseModel):
     slope_per_30d: float | None = None
     ci95: tuple[float, float] | None = None
     mk_pvalue: float | None = None
+    mk_stat: float | None = None
+    mk_tau: float | None = None
+    n_points: int | None = None
     verdict: str | None = None
     pct_change: float | None = None
     coverage: float | None = None
@@ -119,7 +122,11 @@ class EvidencePacket(BaseModel):
             val = float(n)
             derived.add(round(val, 1))
             derived.add(round(val))
-            derived.add(round(val * 100.0, 1))
+            # Coverage and other fractions are reported as percentages in prose. Only
+            # derive percentages for values in [0, 1] so negative measurements cannot
+            # manufacture unrelated numbers.
+            if 0.0 < val <= 1.0:
+                derived.add(round(val * 100.0, 1))
         return {
             float(n)
             for n in (numbers | derived)
@@ -193,6 +200,9 @@ def build_packet(
                 slope_per_30d=_round(tr.slope_per_30d),
                 ci95=ci95,
                 mk_pvalue=_round(tr.mk_pvalue, 4),
+                mk_stat=_round(tr.mk_stat, 4),
+                mk_tau=_round(tr.mk_tau, 4),
+                n_points=tr.n_points,
                 verdict=tr.verdict,
                 pct_change=_round(tr.pct_change, 1),
                 coverage=_round(tr.coverage, 3),

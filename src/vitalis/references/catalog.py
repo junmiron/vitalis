@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import quote_plus, urlparse
 
 import yaml
 
@@ -96,16 +96,62 @@ class ReferenceCatalog:
                 out.append(self.entries[mid])
         return out
 
+    def for_pair(self, a_metric: str, b_metric: str) -> ReferenceEntry | None:
+        """Look up curated educational reading for a metric pair regardless of order."""
+        key = "+".join(sorted((a_metric, b_metric)))
+        return self.entries.get(key)
+
+
+def build_pair_educational_links(
+    label_a: str, label_b: str, *, language: str = "en"
+) -> dict[str, object]:
+    """Build strictly-allowlisted OpenMD & PubMed educational search links for any metric pair."""
+    lang = "es" if language == "es" else "en"
+    q_openmd = quote_plus(f"{label_a} {label_b}")
+    q_pubmed = quote_plus(f'"{label_a}" AND "{label_b}"')
+    title = f"{label_a} & {label_b}"
+    return {
+        "topic_id": f"pair:{label_a}+{label_b}",
+        "kind": "pair",
+        "title": (
+            f"{title} — Lectura Educativa" if lang == "es" else f"{title} — Educational Reading"
+        ),
+        "summary": (
+            "Enlaces de búsqueda educativa en acceso abierto sobre la relación general entre estas dos métricas. No constituye consejo médico."
+            if lang == "es"
+            else "Open-access educational reference searches on general physiology and literature covering these two metrics. Educational only; not medical advice."
+        ),
+        "scope_note": (
+            "Recurso educativo general; no constituye diagnóstico ni aplica directamente a tus mediciones."
+            if lang == "es"
+            else "General educational background only; does not diagnose or apply directly to your personal measurements."
+        ),
+        "sources": [
+            {
+                "title": f"{title} — OpenMD",
+                "publisher": "OpenMD",
+                "url": f"https://openmd.com/search?q={q_openmd}",
+            },
+            {
+                "title": f"{title} — PubMed",
+                "publisher": "NIH / PubMed",
+                "url": f"https://pubmed.ncbi.nlm.nih.gov/?term={q_pubmed}",
+            },
+        ],
+    }
+
 
 def load_reference_catalog(path: str | Path) -> ReferenceCatalog:
     p = Path(path)
     if not p.exists():
         raise ReferenceCatalogError(f"educational references file not found: {p}")
     raw = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
-    domains = frozenset(raw.get("allowed_domains") or ALLOWED_EDUCATIONAL_DOMAINS)
+    # The allowlist is a security boundary: the references file must not be able to
+    # declare its own approved domains.
+    domains = frozenset(ALLOWED_EDUCATIONAL_DOMAINS)
     entries: dict[str, ReferenceEntry] = {}
 
-    for kind, section_key in (("metric", "metrics"), ("method", "methods")):
+    for kind, section_key in (("metric", "metrics"), ("method", "methods"), ("pair", "pairs")):
         section = raw.get(section_key) or {}
         for topic_id, item in section.items():
             if not isinstance(item, dict):
@@ -142,5 +188,6 @@ __all__ = [
     "ReferenceCatalogError",
     "ReferenceEntry",
     "ReferenceLink",
+    "build_pair_educational_links",
     "load_reference_catalog",
 ]

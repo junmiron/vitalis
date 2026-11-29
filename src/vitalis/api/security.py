@@ -69,11 +69,16 @@ def verify_request_origin_and_auth(request: Request) -> None:
         )
 
     origin = request.headers.get("origin")
-    if origin:
-        parsed = urlparse(origin)
-        origin_host = (parsed.hostname or "").lower()
-        allowed_origins = set(settings.cors_origins)
-        if origin not in allowed_origins and origin_host not in {"127.0.0.1", "localhost", "::1"}:
+    if origin and origin not in set(settings.cors_origins):
+        parsed_origin = urlparse(origin)
+        scheme = parsed_origin.scheme
+        same_origin = (
+            scheme == request.url.scheme
+            and (parsed_origin.hostname or "").lower() == (request.url.hostname or "").lower()
+            and (parsed_origin.port or (443 if scheme == "https" else 80))
+            == (request.url.port or (443 if scheme == "https" else 80))
+        )
+        if not same_origin:
             raise HTTPException(
                 status_code=403,
                 detail={"code": "origin_rejected", "message": f"disallowed Origin {origin!r}"},
