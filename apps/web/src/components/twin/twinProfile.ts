@@ -1,8 +1,18 @@
 export type TwinPreset = 'study' | 'studio';
+export type TwinPresentation = 'masculine' | 'feminine';
+export type TwinHairStyle = 'short' | 'long';
 
 export interface TwinProfile {
   version: 1;
   preset: TwinPreset;
+  /** Visual style; provisional until the user confirms the shape profile. */
+  presentation: TwinPresentation;
+  /** User-supplied identity used only for the offline shape regression. */
+  sex: TwinPresentation | null;
+  heightCm: number | null;
+  ageYears: number | null;
+  hipCm: number | null;
+  hairStyle: TwinHairStyle;
   callouts: string[];
   autoRotate: boolean;
   skin: string;
@@ -27,6 +37,12 @@ export const EYE_SWATCHES = ['#3f79a6', '#4c8062', '#7a5a34', '#5b4b8a', '#2f3c4
 export const DEFAULT_PROFILE: TwinProfile = {
   version: 1,
   preset: 'study',
+  presentation: 'masculine',
+  sex: null,
+  heightCm: null,
+  ageYears: null,
+  hipCm: null,
+  hairStyle: 'short',
   callouts: DEFAULT_CALLOUTS,
   autoRotate: false,
   skin: SKIN_SWATCHES[0],
@@ -34,16 +50,37 @@ export const DEFAULT_PROFILE: TwinProfile = {
   eyes: EYE_SWATCHES[0],
 };
 
+export function resolvedPresentation(profile: TwinProfile): TwinPresentation {
+  // The visible selector is authoritative; sex is kept in sync with it so the
+  // regression coefficients, calibration key and asset URL never diverge.
+  return profile.presentation;
+}
+
+function optionalNumber(value: unknown, min: number, max: number): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max
+    ? value
+    : null;
+}
+
 export function loadTwinProfile(): TwinProfile {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_PROFILE;
     const parsed = JSON.parse(raw) as Partial<TwinProfile>;
     if (parsed.version !== 1) return DEFAULT_PROFILE;
+    const presentation = parsed.presentation === 'feminine' ? 'feminine' : 'masculine';
+    const storedSex =
+      parsed.sex === 'feminine' ? 'feminine' : parsed.sex === 'masculine' ? 'masculine' : null;
     return {
       ...DEFAULT_PROFILE,
       ...parsed,
       preset: parsed.preset === 'studio' ? 'studio' : 'study',
+      presentation,
+      sex: storedSex !== null && storedSex !== presentation ? presentation : storedSex,
+      heightCm: optionalNumber(parsed.heightCm, 80, 250),
+      ageYears: optionalNumber(parsed.ageYears, 1, 120),
+      hipCm: optionalNumber(parsed.hipCm, 40, 220),
+      hairStyle: parsed.hairStyle === 'long' ? 'long' : 'short',
       callouts: Array.isArray(parsed.callouts) ? parsed.callouts : DEFAULT_CALLOUTS,
       autoRotate: Boolean(parsed.autoRotate),
     };

@@ -35,8 +35,13 @@ class Settings(BaseSettings):
     db_path: Path | None = None
     catalog_path: Path = Path("./data/metrics-catalog.csv")
     twin_calibration_path: Path = Path("./data/twin-calibration.json")
-    twin_calibration_study_path: Path = Path("./data/twin-calibration-study.json")
-    twin_calibration_studio_path: Path = Path("./data/twin-calibration-studio.json")
+    twin_calibration_study_path: Path = Path("./data/twin-calibration-study-masculine.json")
+    twin_calibration_studio_path: Path = Path("./data/twin-calibration-studio-masculine.json")
+    twin_calibration_study_feminine_path: Path = Path("./data/twin-calibration-study-feminine.json")
+    twin_calibration_studio_feminine_path: Path = Path(
+        "./data/twin-calibration-studio-feminine.json"
+    )
+    twin_shape_regression_path: Path = Path("./data/twin-shape-regression.json")
     loinc_seed_path: Path = Path("./data/loinc-seed.csv")
     references_path: Path = Path("./data/educational-references.yaml")
     models_config: Path = Path("./configs/models.yaml")
@@ -71,6 +76,9 @@ class Settings(BaseSettings):
         "twin_calibration_path",
         "twin_calibration_study_path",
         "twin_calibration_studio_path",
+        "twin_calibration_study_feminine_path",
+        "twin_calibration_studio_feminine_path",
+        "twin_shape_regression_path",
         "loinc_seed_path",
         "references_path",
         "models_config",
@@ -85,8 +93,11 @@ class Settings(BaseSettings):
                 "data_dir": "./var",
                 "catalog_path": "./data/metrics-catalog.csv",
                 "twin_calibration_path": "./data/twin-calibration.json",
-                "twin_calibration_study_path": "./data/twin-calibration-study.json",
-                "twin_calibration_studio_path": "./data/twin-calibration-studio.json",
+                "twin_calibration_study_path": "./data/twin-calibration-study-masculine.json",
+                "twin_calibration_studio_path": "./data/twin-calibration-studio-masculine.json",
+                "twin_calibration_study_feminine_path": "./data/twin-calibration-study-feminine.json",
+                "twin_calibration_studio_feminine_path": "./data/twin-calibration-studio-feminine.json",
+                "twin_shape_regression_path": "./data/twin-shape-regression.json",
                 "loinc_seed_path": "./data/loinc-seed.csv",
                 "references_path": "./data/educational-references.yaml",
                 "models_config": "./configs/models.yaml",
@@ -102,6 +113,9 @@ class Settings(BaseSettings):
         "twin_calibration_path",
         "twin_calibration_study_path",
         "twin_calibration_studio_path",
+        "twin_calibration_study_feminine_path",
+        "twin_calibration_studio_feminine_path",
+        "twin_shape_regression_path",
         "loinc_seed_path",
         "references_path",
         "models_config",

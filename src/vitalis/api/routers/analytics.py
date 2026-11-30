@@ -445,19 +445,25 @@ def get_body_model(
     max_points: int = Query(400, ge=2, le=2000),
     as_of: date | None = Query(None),
     preset: Literal["study", "studio"] = Query("study"),
+    presentation: Literal["masculine", "feminine"] = Query("masculine"),
+    height_cm: float | None = Query(None, ge=80, le=250),
+    sex: Literal["masculine", "feminine"] | None = Query(None),
+    age_years: float | None = Query(None, ge=1, le=120),
+    hip_cm: float | None = Query(None, ge=40, le=220),
 ) -> BodyModelResponse:
     """Illustrative body shape from recorded composition. Deliberately allows 10-year windows."""
     state = state_of(request)
-    calibration = state.twin_calibrations.get(preset) or (
-        state.twin_calibration if preset == "study" else None
+    calibration = state.twin_calibrations.get(f"{preset}:{presentation}") or (
+        state.twin_calibration if preset == "study" and presentation == "masculine" else None
     )
     if calibration is None:
         raise HTTPException(
             503,
             detail={
                 "code": "twin_calibration_unavailable",
-                "message": f"Digital Twin {preset} calibration file is not available",
+                "message": f"Digital Twin {preset}/{presentation} calibration file is not available",
                 "preset": preset,
+                "presentation": presentation,
             },
         )
     end_day = as_of or state.store.max_observation_day() or date.today()
@@ -468,6 +474,16 @@ def get_body_model(
     for metric_id, frame in frames.items():
         for row in frame.itertuples(index=False):
             by_day[row.ts.date()][metric_id] = (float(row.value), str(row.source_system))
+    # Metabolic age is a vendor proxy. Fetch it separately so it never influences
+    # source-family selection, mixed-source flags or coverage counts.
+    age_frame = state.store.daily_frames(
+        ("metabolic.age.years",), as_of_day=end_day, window_days=window_days, preferred_only=False
+    )
+    metabolic_age_by_day = {
+        row.ts.date(): float(row.value)
+        for frame in age_frame.values()
+        for row in frame.itertuples(index=False)
+    }
 
     points = []
     for day in sorted(by_day):
@@ -493,7 +509,7 @@ def get_body_model(
         weight = value("weight.kg")
         if weight is None:
             continue
-        height = value("height.cm")
+        height = height_cm if height_cm is not None else value("height.cm")
         if height is None:
             recorded_bmi = value("bmi")
             height = (
@@ -538,6 +554,10 @@ def get_body_model(
         if bmi is None:
             bmi = weight / (height / 100.0) ** 2
             estimated.append("bmi")
+        resolved_age = age_years
+        if resolved_age is None and day in metabolic_age_by_day:
+            resolved_age = metabolic_age_by_day[day]
+            estimated.append("age_years")
         subject = TwinInput(
             day=day,
             height_cm=height,
@@ -548,11 +568,14 @@ def get_body_model(
             body_fat_pct=body_fat,
             visceral_fat=value("body.visceral.fat"),
             waist_cm=value("waist.circumference"),
+            sex=sex,
+            age_years=resolved_age,
+            hip_cm=hip_cm,
             source_system=family,
             mixed_source=mixed,
             estimated=tuple(dict.fromkeys(estimated)),
         )
-        points.append(build_point(subject, calibration))
+        points.append(build_point(subject, calibration, state.twin_shape_regression))
 
     reduced = downsample_points(points, max_points)
     denominator = max(len(points), 1)
@@ -569,6 +592,7 @@ def get_body_model(
     return BodyModelResponse(
         window_days=window_days,
         preset=preset,
+        presentation=presentation,
         fixture=calibration.fixture,
         reference=TwinReferenceOut(
             height_cm=reference.height_cm,

@@ -127,7 +127,40 @@ def _mix(a: float, b: float, t: float) -> float:
     return a + (b - a) * t
 
 
-def build_body() -> MeshBuilder:
+def smoothstep(edge0: float, edge1: float, value: float) -> float:
+    t = max(0.0, min(1.0, (value - edge0) / (edge1 - edge0)))
+    return t * t * (3.0 - 2.0 * t)
+
+
+def region_weights(x: float, y: float) -> dict[str, float]:
+    """Continuous vertical/lateral weights; hard bands caused leg and waist breaks."""
+    side = "l" if x < 0 else "r"
+    ax = abs(x)
+    foot = 1.0 - smoothstep(0.06, 0.12, y)
+    shin = smoothstep(0.06, 0.12, y) * (1.0 - smoothstep(0.40, 0.50, y))
+    thigh = smoothstep(0.40, 0.50, y) * (1.0 - smoothstep(0.83, 0.93, y))
+    torso_hip = smoothstep(0.83, 0.93, y) * (1.0 - smoothstep(0.98, 1.06, y))
+    torso_waist = smoothstep(0.98, 1.06, y) * (1.0 - smoothstep(1.10, 1.18, y))
+    torso_chest = smoothstep(1.10, 1.18, y) * (1.0 - smoothstep(1.42, 1.50, y))
+    neck = smoothstep(1.42, 1.50, y) * (1.0 - smoothstep(1.50, 1.56, y))
+    head = smoothstep(1.50, 1.56, y)
+    arm = smoothstep(0.16, 0.22, ax) * smoothstep(0.70, 0.80, y) * (1.0 - smoothstep(1.42, 1.50, y))
+    hand = arm * smoothstep(0.24, 0.28, ax)
+    return {
+        "head": head,
+        "neck": neck,
+        f"hand_{side}": hand,
+        f"shin_{side}": shin,
+        f"foot_{side}": foot,
+        "torso_waist": torso_waist,
+        "torso_chest": torso_chest,
+        "torso_hip": torso_hip,
+        f"arm_{side}": arm,
+        f"thigh_{side}": thigh,
+    }
+
+
+def build_body(*, feminine: bool = False) -> MeshBuilder:
     mesh = MeshBuilder()
     torso_y = [0.88 + i * 0.05 for i in range(13)]
     torso_rx = [_mix(0.175, 0.20, i / 12) for i in range(13)]
@@ -137,6 +170,12 @@ def build_body() -> MeshBuilder:
         pinch = math.exp(-(((y - 1.10) / 0.12) ** 2))
         torso_rx[i] -= 0.05 * pinch
         torso_rz[i] -= 0.025 * pinch
+    if feminine:
+        for index, y in enumerate(torso_y):
+            if y < 1.02:
+                torso_rx[index] *= 1.08
+            if y > 1.40:
+                torso_rx[index] *= 0.94
     torso_regions = [
         "torso_hip" if y < 1.02 else "torso_waist" if y < 1.16 else "torso_chest" for y in torso_y
     ]
@@ -190,6 +229,14 @@ def build_body() -> MeshBuilder:
             [(0.05, 0.10), (0.05, 0.11), (0.045, 0.09), (0.04, 0.07)],
             ["foot_l" if side == "l" else "foot_r"] * 4,
         )
+    if feminine:
+        shaped = []
+        for x, y, z in mesh.vertices:
+            if 1.20 <= y <= 1.36 and z < -0.02 and abs(x) < 0.12:
+                bump = 0.035 * math.exp(-((x / 0.06) ** 2) - (((y - 1.28) / 0.06) ** 2))
+                z -= bump
+            shaped.append((x, y, z))
+        mesh.vertices = shaped
     return mesh
 
 
@@ -214,10 +261,12 @@ def radial_direction(mesh: MeshBuilder) -> np.ndarray:
 def morph_delta(
     mesh: MeshBuilder, name: str, amplitude: float, direction: np.ndarray
 ) -> np.ndarray:
-    weights = MORPH_REGIONS[name]
+    factors = MORPH_REGIONS[name]
     delta = np.zeros_like(direction)
-    for index, region in enumerate(mesh.regions):
-        weight = weights.get(region, 0.0)
+    for index, (x, y, _z) in enumerate(mesh.vertices):
+        weight = sum(
+            factors.get(region, 0.0) * value for region, value in region_weights(x, y).items()
+        )
         if weight:
             delta[index] = direction[index] * amplitude * weight
     return delta
@@ -263,14 +312,22 @@ _views: list[dict] = []
 _accessors: list[dict] = []
 
 
+def _front_facing(values: np.ndarray) -> np.ndarray:
+    """Rotate 180 degrees about Y so the face points at the default +Z camera."""
+    rotated = np.asarray(values, dtype=np.float64).copy()
+    rotated[:, 0] *= -1.0
+    rotated[:, 2] *= -1.0
+    return rotated
+
+
 def write_glb(path: Path, meshes: list[dict]) -> None:
     payload = bytearray()
     _views.clear()
     _accessors.clear()
     gltf_meshes = []
     for mesh in meshes:
-        positions = _float_accessor(payload, mesh["positions"], with_bounds=True)
-        normals = _float_accessor(payload, mesh["normals"], with_bounds=False)
+        positions = _float_accessor(payload, _front_facing(mesh["positions"]), with_bounds=True)
+        normals = _float_accessor(payload, _front_facing(mesh["normals"]), with_bounds=False)
         indices_offset = len(payload)
         idx = np.asarray(mesh["indices"], dtype=np.uint16).reshape(-1)
         payload.extend(idx.astype("<u2").tobytes())
@@ -296,7 +353,8 @@ def write_glb(path: Path, meshes: list[dict]) -> None:
         }
         if mesh.get("targets"):
             primitive["targets"] = [
-                _float_accessor(payload, target, with_bounds=False) for target in mesh["targets"]
+                _float_accessor(payload, _front_facing(target), with_bounds=False)
+                for target in mesh["targets"]
             ]
         gltf_meshes.append(
             {
@@ -379,25 +437,6 @@ def normals_for(vertices: np.ndarray, triangles: np.ndarray) -> np.ndarray:
     return -normals / norm
 
 
-def _copy_mesh(
-    mesh: MeshBuilder, scale: float, y_range: tuple[float, float]
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    vertices = np.asarray(mesh.vertices, dtype=np.float64).copy()
-    vertices[:, 0] *= scale
-    vertices[:, 2] *= scale
-    keep = np.array([y_range[0] <= y <= y_range[1] for _, y, _ in mesh.vertices])
-    source_indices = np.flatnonzero(keep)
-    index_map = {old: new for new, old in enumerate(source_indices)}
-    triangles = np.array(
-        [triangle for triangle in mesh.triangles if all(v in index_map for v in triangle)],
-        dtype=np.int64,
-    )
-    if len(triangles) == 0:
-        raise ValueError("empty garment mesh")
-    remapped = np.vectorize(index_map.__getitem__)(triangles)
-    return vertices[keep], remapped, normals_for(vertices[keep], remapped), source_indices
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -408,11 +447,12 @@ def main() -> None:
     parser.add_argument(
         "--calibration",
         type=Path,
-        default=REPO_ROOT / "data" / "twin-calibration.json",
+        default=REPO_ROOT / "data" / "twin-calibration-study-masculine.json",
     )
+    parser.add_argument("--presentation", choices=("masculine", "feminine"), default="masculine")
     args = parser.parse_args()
 
-    mesh = build_body()
+    mesh = build_body(feminine=args.presentation == "feminine")
     vertices = np.asarray(mesh.vertices, dtype=np.float64)
     triangles = np.asarray(mesh.triangles, dtype=np.int64)
     direction = radial_direction(mesh)
@@ -469,10 +509,7 @@ def main() -> None:
             "waist_taper",
         ],
     }
-    underwear_positions, underwear_indices, underwear_normals, underwear_sources = _copy_mesh(
-        mesh, 1.025, (0.88, 1.03)
-    )
-    hair_positions, hair_indices, hair_normals, _ = _copy_mesh(mesh, 1.018, (1.67, 1.81))
+
     eye_positions: list[tuple[float, float, float]] = []
     eye_triangles: list[tuple[int, int, int]] = []
     for sign in (-1.0, 1.0):
@@ -499,22 +536,6 @@ def main() -> None:
         args.output,
         [
             body_mesh,
-            {
-                "name": "underwear",
-                "positions": underwear_positions,
-                "normals": underwear_normals,
-                "indices": underwear_indices,
-                "material": 1,
-                "targets": [delta[underwear_sources] for delta in body_targets],
-                "targetNames": target_names,
-            },
-            {
-                "name": "hair",
-                "positions": hair_positions,
-                "normals": hair_normals,
-                "indices": hair_indices,
-                "material": 2,
-            },
             {
                 "name": "eyes",
                 "positions": eye_array,

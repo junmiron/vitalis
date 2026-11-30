@@ -5,9 +5,11 @@ from .body_model import (
     TwinCalibration,
     TwinInput,
     TwinPoint,
+    TwinShapeRegression,
     build_point,
     downsample_points,
     load_twin_calibration,
+    load_twin_shape_regression,
     solve_morphs,
 )
 from .changepoints import ChangePoint, detect_change_points
@@ -68,6 +70,7 @@ __all__ = [
     "TwinCalibration",
     "TwinInput",
     "TwinPoint",
+    "TwinShapeRegression",
     "build_packet",
     "build_synthetic_export_pack",
     "build_point",
@@ -81,6 +84,7 @@ __all__ = [
     "generate_synthetic_dataset",
     "mahalanobis_scores",
     "load_twin_calibration",
+    "load_twin_shape_regression",
     "narrative_input",
     "run_analysis",
     "screen_matrix",

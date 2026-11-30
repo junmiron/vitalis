@@ -65,9 +65,9 @@ def test_demo_reset_idempotency_survives_purge(tmp_path: Path) -> None:
         data_dir=tmp_path,
         db_path=tmp_path / "demo.duckdb",
         examples_dir=tmp_path / "examples",
-        twin_calibration_path=REPO_ROOT / "data" / "twin-calibration-study.json",
-        twin_calibration_study_path=REPO_ROOT / "data" / "twin-calibration-study.json",
-        twin_calibration_studio_path=REPO_ROOT / "data" / "twin-calibration-studio.json",
+        twin_calibration_path=REPO_ROOT / "data" / "twin-calibration.json",
+        twin_calibration_study_path=REPO_ROOT / "data" / "twin-calibration-study-masculine.json",
+        twin_calibration_studio_path=REPO_ROOT / "data" / "twin-calibration-studio-masculine.json",
     )
     with TestClient(create_app(settings)) as client:
         csrf = client.get("/v1/healthz").json()["csrf_token"]

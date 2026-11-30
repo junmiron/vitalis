@@ -65,6 +65,30 @@ class TwinCalibration:
 
 
 @dataclass(frozen=True)
+class ShapeCoefficients:
+    """Per-sex multipliers from synthetic Anny sweeps (see regression JSON)."""
+
+    fat_base: dict[str, float]
+    muscle_base: dict[str, float]
+    fat_age: dict[str, float]
+    muscle_age: dict[str, float]
+    fat_hip: dict[str, float]
+    muscle_hip: dict[str, float]
+    fat_muscle: dict[str, float]
+    muscle_muscle: dict[str, float]
+    fat_tone: dict[str, float]
+    muscle_tone: dict[str, float]
+
+
+@dataclass(frozen=True)
+class TwinShapeRegression:
+    schema_version: int
+    fixture: bool
+    provenance: str
+    by_sex: dict[str, ShapeCoefficients]
+
+
+@dataclass(frozen=True)
 class TwinInput:
     day: date
     height_cm: float
@@ -75,6 +99,9 @@ class TwinInput:
     body_fat_pct: float | None = None
     visceral_fat: float | None = None
     waist_cm: float | None = None
+    sex: str | None = None
+    age_years: float | None = None
+    hip_cm: float | None = None
     source_system: str = ""
     mixed_source: bool = False
     estimated: tuple[str, ...] = ()
@@ -185,27 +212,117 @@ def load_twin_calibration(path: Path) -> TwinCalibration:
     )
 
 
+def load_twin_shape_regression(path: Path) -> TwinShapeRegression:
+    """Load the offline shape regression table; never contains personal records."""
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    by_sex: dict[str, ShapeCoefficients] = {}
+    for sex, entry in raw.get("by_sex", {}).items():
+        groups: dict[str, dict[str, float]] = {}
+        for name in (
+            "fat_base",
+            "muscle_base",
+            "fat_age",
+            "muscle_age",
+            "fat_hip",
+            "muscle_hip",
+            "fat_muscle",
+            "muscle_muscle",
+            "fat_tone",
+            "muscle_tone",
+        ):
+            expected = set(FAT_MORPHS if name.startswith("fat") else MUSCLE_MORPHS)
+            values = entry.get(name, {})
+            if set(values) != expected:
+                raise ValueError(f"incomplete {sex}.{name} coefficients")
+            numbers = [float(value) for value in values.values()]
+            if not all(math.isfinite(value) for value in numbers):
+                raise ValueError(f"non-finite {sex}.{name} coefficients")
+            groups[name] = values
+        by_sex[str(sex)] = ShapeCoefficients(**groups)  # type: ignore[arg-type]
+    if not by_sex:
+        raise ValueError("empty shape regression table")
+    return TwinShapeRegression(
+        schema_version=int(raw.get("schema_version", 1)),
+        fixture=bool(raw.get("fixture", False)),
+        provenance=str(raw.get("provenance", "")),
+        by_sex=by_sex,
+    )
+
+
+def _normalise(fractions: dict[str, float]) -> dict[str, float]:
+    total = sum(fractions.values())
+    if total <= 0 or not math.isfinite(total):
+        raise ValueError("invalid shape fractions")
+    return {name: value / total for name, value in fractions.items()}
+
+
+def adjusted_fractions(
+    subject: TwinInput,
+    calibration: TwinCalibration,
+    regression: TwinShapeRegression | None,
+) -> tuple[dict[str, float], dict[str, float]]:
+    """Apply Anny-derived sex/age/hip/tone coefficients as a mass-conserving partition."""
+    if regression is None or subject.sex not in regression.by_sex:
+        return dict(calibration.fat_fractions), dict(calibration.muscle_fractions)
+    coefficients = regression.by_sex[subject.sex]
+    age_delta = ((subject.age_years or 30.0) - 30.0) / 10.0
+    hip_delta = 0.0
+    if subject.hip_cm and subject.waist_cm and subject.waist_cm > 0:
+        centre = 1.08 if subject.sex == "feminine" else 0.94
+        hip_delta = min(0.5, max(-0.5, subject.hip_cm / subject.waist_cm - centre))
+    muscle_signal = 0.0
+    if subject.weight_kg > 0:
+        muscle_signal = min(1.0, max(-1.0, (subject.muscle_kg / subject.weight_kg - 0.42) / 0.08))
+    leanness_signal = 0.0
+    if subject.body_fat_pct is not None:
+        leanness_signal = min(1.0, max(-1.0, (18.0 - subject.body_fat_pct) / 10.0))
+    tone_signal = min(1.0, max(-1.0, 0.6 * muscle_signal + 0.4 * leanness_signal))
+    fat = {
+        name: value
+        * max(0.2, min(3.0, 1.0 + coefficients.fat_age[name] * age_delta))
+        * max(0.2, min(3.0, 1.0 + coefficients.fat_hip[name] * hip_delta))
+        * max(0.2, min(3.0, 1.0 + coefficients.fat_muscle[name] * muscle_signal))
+        * max(0.2, min(3.0, 1.0 + coefficients.fat_tone[name] * tone_signal))
+        * max(0.2, min(3.0, coefficients.fat_base[name]))
+        for name, value in calibration.fat_fractions.items()
+    }
+    muscle = {
+        name: value
+        * max(0.2, min(3.0, 1.0 + coefficients.muscle_age[name] * age_delta))
+        * max(0.2, min(3.0, 1.0 + coefficients.muscle_hip[name] * hip_delta))
+        * max(0.2, min(3.0, 1.0 + coefficients.muscle_muscle[name] * muscle_signal))
+        * max(0.2, min(3.0, 1.0 + coefficients.muscle_tone[name] * tone_signal))
+        * max(0.2, min(3.0, coefficients.muscle_base[name]))
+        for name, value in calibration.muscle_fractions.items()
+    }
+    return _normalise(fat), _normalise(muscle)
+
+
 def _clamp(value: float) -> float:
     return max(-1.0, min(1.0, value))
 
 
-def solve_morphs(subject: TwinInput, calibration: TwinCalibration) -> TwinMorphs:
+def solve_morphs(
+    subject: TwinInput,
+    calibration: TwinCalibration,
+    regression: TwinShapeRegression | None = None,
+) -> TwinMorphs:
     """Solve 14 influences from one consistent per-day input vector."""
     reference = calibration.reference
     scale = subject.height_cm / reference.height_cm
     normalised_volume = scale**3
     fat_delta = subject.fat_mass_kg / normalised_volume - reference.fat_mass_kg
     muscle_delta = subject.muscle_kg / normalised_volume - reference.muscle_kg
+    fat_fractions, muscle_fractions = adjusted_fractions(subject, calibration, regression)
 
     morphs: dict[str, float] = {}
-    for name, fraction in calibration.fat_fractions.items():
+    for name, fraction in fat_fractions.items():
         morphs[name] = _clamp(fat_delta * fraction / calibration.shape_keys[name].kg_per_unit)
-    for name, fraction in calibration.muscle_fractions.items():
+    for name, fraction in muscle_fractions.items():
         morphs[name] = _clamp(muscle_delta * fraction / calibration.shape_keys[name].kg_per_unit)
 
     predicted_waist = reference.waist_cm + sum(
-        calibration.shape_keys[name].waist_cm_per_unit * morphs[name]
-        for name in calibration.fat_fractions
+        calibration.shape_keys[name].waist_cm_per_unit * morphs[name] for name in fat_fractions
     )
     if subject.waist_cm is None:
         morphs["waist_taper"] = 0.0
@@ -219,8 +336,12 @@ def solve_morphs(subject: TwinInput, calibration: TwinCalibration) -> TwinMorphs
     )
 
 
-def build_point(subject: TwinInput, calibration: TwinCalibration) -> TwinPoint:
-    result = solve_morphs(subject, calibration)
+def build_point(
+    subject: TwinInput,
+    calibration: TwinCalibration,
+    regression: TwinShapeRegression | None = None,
+) -> TwinPoint:
+    result = solve_morphs(subject, calibration, regression)
     return TwinPoint(
         day=subject.day,
         inputs={
@@ -232,6 +353,9 @@ def build_point(subject: TwinInput, calibration: TwinCalibration) -> TwinPoint:
             "bmi": subject.bmi,
             "visceral_fat": subject.visceral_fat,
             "waist_cm": subject.waist_cm,
+            "sex": subject.sex,
+            "age_years": subject.age_years,
+            "hip_cm": subject.hip_cm,
             "source_system": subject.source_system,
             "mixed_source": subject.mixed_source,
         },

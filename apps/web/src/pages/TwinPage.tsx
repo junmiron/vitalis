@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import studyModelUrl from '../assets/body-study.glb';
-import studioModelUrl from '../assets/body-studio.glb';
+import studyMasculineUrl from '../assets/body-study-masculine.glb';
+import studyFeminineUrl from '../assets/body-study-feminine.glb';
+import studioMasculineUrl from '../assets/body-studio-masculine.glb';
+import studioFeminineUrl from '../assets/body-studio-feminine.glb';
+import hairShortMasculineUrl from '../assets/hair-short-masculine.glb';
+import hairShortFeminineUrl from '../assets/hair-short-feminine.glb';
+import hairLongMasculineUrl from '../assets/hair-long-masculine.glb';
+import hairLongFeminineUrl from '../assets/hair-long-feminine.glb';
 import { api, type BodyModelResponse, type TwinPointRow } from '../api/client';
 import { CalloutLayer } from '../components/twin/CalloutLayer';
 import { TwinScene } from '../components/twin/TwinScene';
@@ -9,7 +15,10 @@ import {
   HAIR_SWATCHES,
   SKIN_SWATCHES,
   loadTwinProfile,
+  resolvedPresentation,
   saveTwinProfile,
+  type TwinHairStyle,
+  type TwinPresentation,
   type TwinPreset,
 } from '../components/twin/twinProfile';
 import { ErrorNote, Loading } from '../components/Feedback';
@@ -37,6 +46,26 @@ interface ActiveTwinModel {
   preset: TwinPreset;
   response: BodyModelResponse;
   assetUrl: string;
+  hairUrl?: string;
+}
+
+function assetUrlFor(preset: TwinPreset, presentation: TwinPresentation): string {
+  if (preset === 'studio') {
+    return presentation === 'feminine' ? studioFeminineUrl : studioMasculineUrl;
+  }
+  return presentation === 'feminine' ? studyFeminineUrl : studyMasculineUrl;
+}
+
+function hairUrlFor(
+  preset: TwinPreset,
+  presentation: TwinPresentation,
+  style: TwinHairStyle,
+): string | undefined {
+  if (preset !== 'studio') return undefined;
+  if (style === 'long') {
+    return presentation === 'feminine' ? hairLongFeminineUrl : hairLongMasculineUrl;
+  }
+  return presentation === 'feminine' ? hairShortFeminineUrl : hairShortMasculineUrl;
 }
 
 export function TwinPage() {
@@ -46,6 +75,8 @@ export function TwinPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [profile, setProfile] = useState(() => loadTwinProfile());
+  const presentation = resolvedPresentation(profile);
+  const [showProfile, setShowProfile] = useState(false);
   const [range, setRange] = useState<RangeKey>('all');
   const [index, setIndex] = useState(0);
   const generationRef = useRef(0);
@@ -56,7 +87,19 @@ export function TwinPage() {
     setLoading(true);
     setError(null);
     Promise.all([
-      api.bodyModel(profile.preset, 3650, 400, ctrl.signal),
+      api.bodyModel(
+        profile.preset,
+        presentation,
+        3650,
+        400,
+        {
+          height_cm: profile.heightCm ?? undefined,
+          sex: profile.sex ?? undefined,
+          age_years: profile.ageYears ?? undefined,
+          hip_cm: profile.hipCm ?? undefined,
+        },
+        ctrl.signal,
+      ),
       api.referenceFor('weight.kg', lang, ctrl.signal),
     ])
       .then(([body, reference]) => {
@@ -64,7 +107,8 @@ export function TwinPage() {
         setActive({
           preset: profile.preset,
           response: body,
-          assetUrl: profile.preset === 'studio' ? studioModelUrl : studyModelUrl,
+          assetUrl: assetUrlFor(profile.preset, presentation),
+          hairUrl: hairUrlFor(profile.preset, presentation, profile.hairStyle),
         });
         setReferenceLink(reference.sources[0]?.url ?? null);
         setLoading(false);
@@ -75,7 +119,18 @@ export function TwinPage() {
         setLoading(false);
       });
     return () => ctrl.abort();
-  }, [profile.preset, lang, t]);
+  }, [
+    profile.preset,
+    profile.presentation,
+    profile.sex,
+    profile.heightCm,
+    profile.ageYears,
+    profile.hipCm,
+    profile.hairStyle,
+    presentation,
+    lang,
+    t,
+  ]);
 
   useEffect(() => saveTwinProfile(profile), [profile]);
 
@@ -95,6 +150,12 @@ export function TwinPage() {
 
   const safeIndex = Math.min(index, Math.max(points.length - 1, 0));
   const point = points[safeIndex];
+  const estimated = point?.estimated ?? [];
+  const missingProfile =
+    profile.sex === null ||
+    profile.hipCm === null ||
+    (!profile.heightCm && estimated.includes('height_cm')) ||
+    (!profile.ageYears && estimated.includes('age_years'));
 
   if (loading && !active) return <Loading label={t('twinLoading')} />;
   if (!active || !point) {
@@ -144,6 +205,7 @@ export function TwinPage() {
         <div className="relative overflow-hidden rounded-xl">
           <TwinScene
             modelUrl={active.assetUrl}
+            hairUrl={active.hairUrl}
             point={point}
             reference={active.response.reference}
             profile={profile}
@@ -184,6 +246,120 @@ export function TwinPage() {
               ))}
             </div>
           </div>
+
+          <div>
+            <p className="text-xs uppercase tracking-wide text-slate-400">{t('twinPresentation')}</p>
+            <div className="mt-2 flex gap-2">
+              {(['masculine', 'feminine'] as TwinPresentation[]).map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  onClick={() => updateProfile({ presentation: option, sex: option })}
+                  aria-pressed={profile.presentation === option}
+                  className={`rounded-md border px-2 py-1 text-xs ${
+                    profile.presentation === option
+                      ? 'border-sky-400/60 bg-sky-500/15 text-sky-200'
+                      : 'border-slate-700 text-slate-400'
+                  }`}
+                >
+                  {t(option === 'masculine' ? 'twinMasculine' : 'twinFeminine')}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {profile.preset === 'studio' && (
+            <div>
+              <p className="text-xs uppercase tracking-wide text-slate-400">{t('twinHairStyle')}</p>
+              <div className="mt-2 flex gap-2">
+                {(['short', 'long'] as TwinHairStyle[]).map((style) => (
+                  <button
+                    key={style}
+                    type="button"
+                    onClick={() => updateProfile({ hairStyle: style })}
+                    aria-pressed={profile.hairStyle === style}
+                    className={`rounded-md border px-2 py-1 text-xs ${
+                      profile.hairStyle === style
+                        ? 'border-sky-400/60 bg-sky-500/15 text-sky-200'
+                        : 'border-slate-700 text-slate-400'
+                    }`}
+                  >
+                    {t(style === 'short' ? 'twinHairShort' : 'twinHairLong')}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {(missingProfile || showProfile) && (
+            <div className="space-y-2 rounded-md border border-amber-500/40 bg-amber-950/30 p-2">
+              <p className="text-xs uppercase tracking-wide text-amber-200">{t('twinShapeProfile')}</p>
+              <p className="text-xs text-slate-300">{t('twinShapeHint')}</p>
+              <div>
+                <p className="text-xs text-slate-400">{t('twinShapeSex')}</p>
+                <div className="mt-1 flex gap-2">
+                  {(['masculine', 'feminine'] as TwinPresentation[]).map((option) => (
+                    <button
+                      key={option}
+                      type="button"
+                      onClick={() => updateProfile({ sex: option, presentation: option })}
+                      aria-pressed={profile.sex === option}
+                      className={`rounded-md border px-2 py-1 text-xs ${
+                        profile.sex === option
+                          ? 'border-sky-400/60 bg-sky-500/15 text-sky-200'
+                          : 'border-slate-700 text-slate-400'
+                      }`}
+                    >
+                      {t(option === 'masculine' ? 'twinMasculine' : 'twinFeminine')}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {(
+                [
+                  ['twinShapeHeight', 'heightCm', 80, 250],
+                  ['twinShapeAge', 'ageYears', 1, 120],
+                  ['twinShapeHip', 'hipCm', 40, 220],
+                ] as const
+              ).map(([labelKey, field, min, max]) => (
+                <label key={field} className="block text-xs text-slate-300">
+                  {t(labelKey)}
+                  <input
+                    type="number"
+                    min={min}
+                    max={max}
+                    value={profile[field] ?? ''}
+                    onChange={(event) => {
+                      const value = Number(event.target.value);
+                      updateProfile({
+                        [field]: Number.isFinite(value) && value >= min && value <= max ? value : null,
+                      });
+                    }}
+                    className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 text-sm text-white"
+                  />
+                </label>
+              ))}
+              {estimated.includes('age_years') && (
+                <p className="text-xs text-amber-200">{t('twinShapeMetabolic')}</p>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowProfile(false)}
+                className="rounded-md border border-slate-700 px-2 py-1 text-xs text-slate-300"
+              >
+                {t('twinShapeDone')}
+              </button>
+            </div>
+          )}
+          {!missingProfile && !showProfile && (
+            <button
+              type="button"
+              onClick={() => setShowProfile(true)}
+              className="text-xs text-sky-300 underline"
+            >
+              {t('twinShapeEdit')}
+            </button>
+          )}
 
           <fieldset>
             <legend className="text-xs uppercase tracking-wide text-slate-400">

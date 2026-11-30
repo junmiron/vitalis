@@ -15,6 +15,7 @@ from vitalis.analytics.body_model import (
     build_point,
     downsample_points,
     load_twin_calibration,
+    load_twin_shape_regression,
     solve_morphs,
 )
 
@@ -22,6 +23,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = REPO_ROOT / "data" / "twin-calibration.json"
 CALIBRATION = load_twin_calibration(FIXTURE)
 REFERENCE = CALIBRATION.reference
+REGRESSION = load_twin_shape_regression(REPO_ROOT / "data" / "twin-shape-regression.json")
 
 
 def subject(**overrides: object) -> TwinInput:
@@ -125,6 +127,68 @@ def test_clamped_model_is_flagged_as_approximate() -> None:
 def test_solve_is_deterministic() -> None:
     calibration = load_twin_calibration(FIXTURE)
     assert solve_morphs(subject(), calibration) == solve_morphs(subject(), calibration)
+
+
+def test_regression_is_mass_conserving_and_sex_specific() -> None:
+    calibration = load_twin_calibration(FIXTURE)
+    different = {"fat_mass_kg": REFERENCE.fat_mass_kg + 2.0, "muscle_kg": REFERENCE.muscle_kg + 2.0}
+    base = solve_morphs(subject(**different), calibration)
+    masculine = solve_morphs(subject(sex="masculine", **different), calibration, REGRESSION)
+    feminine = solve_morphs(subject(sex="feminine", **different), calibration, REGRESSION)
+    assert sum(REGRESSION.by_sex["masculine"].fat_base.values()) > 0
+    assert masculine.morphs != feminine.morphs
+    assert set(masculine.morphs) == set(ALL_MORPH_NAMES)
+    assert all(-1.0 <= value <= 1.0 for value in masculine.morphs.values())
+    assert base.morphs != masculine.morphs
+
+
+def test_regression_responds_to_age_and_hip() -> None:
+    calibration = load_twin_calibration(FIXTURE)
+    different = {"fat_mass_kg": REFERENCE.fat_mass_kg + 2.0, "muscle_kg": REFERENCE.muscle_kg + 2.0}
+    young = solve_morphs(
+        subject(sex="feminine", age_years=20, **different), calibration, REGRESSION
+    )
+    old = solve_morphs(subject(sex="feminine", age_years=70, **different), calibration, REGRESSION)
+    assert young.morphs != old.morphs
+    narrow = solve_morphs(
+        subject(sex="feminine", waist_cm=80.0, hip_cm=84.0, **different), calibration, REGRESSION
+    )
+    wide = solve_morphs(
+        subject(sex="feminine", waist_cm=80.0, hip_cm=112.0, **different), calibration, REGRESSION
+    )
+    assert narrow.morphs["fat_trunk"] != wide.morphs["fat_trunk"]
+
+
+def test_regression_responds_to_muscle_and_body_fat() -> None:
+    calibration = load_twin_calibration(FIXTURE)
+    low_tone = solve_morphs(
+        subject(
+            sex="masculine",
+            fat_mass_kg=REFERENCE.fat_mass_kg + 2.0,
+            muscle_kg=REFERENCE.muscle_kg - 2.0,
+            body_fat_pct=26.0,
+        ),
+        calibration,
+        REGRESSION,
+    )
+    high_tone = solve_morphs(
+        subject(
+            sex="masculine",
+            fat_mass_kg=REFERENCE.fat_mass_kg + 2.0,
+            muscle_kg=REFERENCE.muscle_kg + 4.0,
+            body_fat_pct=10.0,
+        ),
+        calibration,
+        REGRESSION,
+    )
+    assert high_tone.morphs["fat_abdomen"] < low_tone.morphs["fat_abdomen"]
+    assert high_tone.morphs["muscle_global"] > low_tone.morphs["muscle_global"]
+    assert high_tone.morphs != low_tone.morphs
+
+
+def test_missing_regression_uses_base_calibration() -> None:
+    calibration = load_twin_calibration(FIXTURE)
+    assert solve_morphs(subject(), calibration) == solve_morphs(subject(), calibration, None)
 
 
 def test_downsample_keeps_first_last_and_respects_cap() -> None:

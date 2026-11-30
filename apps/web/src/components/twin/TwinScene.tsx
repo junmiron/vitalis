@@ -8,6 +8,7 @@ import type { TwinProfile } from './twinProfile';
 
 interface TwinSceneProps {
   modelUrl: string;
+  hairUrl?: string;
   point: TwinPointRow;
   reference: BodyModelResponse['reference'];
   profile: TwinProfile;
@@ -21,10 +22,11 @@ interface SceneHandle {
   camera: THREE.PerspectiveCamera;
   controls: OrbitControls;
   model: THREE.Group | null;
+  hair: THREE.Group | null;
   lights: THREE.Light[];
 }
 
-export function TwinScene({ modelUrl, point, reference, profile, ariaLabel, fallbackLabel }: TwinSceneProps) {
+export function TwinScene({ modelUrl, hairUrl, point, reference, profile, ariaLabel, fallbackLabel }: TwinSceneProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<SceneHandle | null>(null);
   const generationRef = useRef(0);
@@ -70,6 +72,7 @@ export function TwinScene({ modelUrl, point, reference, profile, ariaLabel, fall
       camera,
       controls,
       model: null,
+      hair: null,
       lights: [hemisphere, key, fill],
     };
     sceneRef.current = handle;
@@ -89,6 +92,23 @@ export function TwinScene({ modelUrl, point, reference, profile, ariaLabel, fall
         setUnavailable(true);
       },
     );
+
+    if (hairUrl) {
+      new GLTFLoader().load(
+        hairUrl,
+        (gltf) => {
+          if (generation !== generationRef.current) return;
+          handle.hair = gltf.scene;
+          scene.add(gltf.scene);
+          applyModel(handle, propsRef.current);
+        },
+        undefined,
+        (error: unknown) => {
+          if (generation !== generationRef.current) return;
+          console.error('Digital Twin hair failed to load', error);
+        },
+      );
+    }
 
     const resize = () => {
       const width = Math.max(host.clientWidth, 1);
@@ -133,7 +153,7 @@ export function TwinScene({ modelUrl, point, reference, profile, ariaLabel, fall
       renderer.domElement.remove();
       sceneRef.current = null;
     };
-  }, [modelUrl]);
+  }, [modelUrl, hairUrl]);
 
   useEffect(() => {
     const handle = sceneRef.current;
@@ -162,8 +182,9 @@ function applyModel(
 ) {
   const model = handle.model;
   if (!model) return;
-  const scale = point.inputs.height_cm / reference.height_cm;
+  const scale = (profile.heightCm ?? point.inputs.height_cm) / reference.height_cm;
   model.scale.setScalar(scale);
+  if (handle.hair) handle.hair.scale.setScalar(scale);
   handle.controls.target.set(0, 0.9 * scale, 0);
   handle.controls.update();
 
@@ -175,22 +196,26 @@ function applyModel(
     Math.min(window.devicePixelRatio || 1, studio ? 2 : 1.5),
   );
 
-  model.traverse((object) => {
-    if (!(object instanceof THREE.Mesh)) return;
-    const influences = object.morphTargetInfluences;
-    const dictionary = object.morphTargetDictionary;
-    if (influences && dictionary) {
-      for (const [name, value] of Object.entries(point.morphs)) {
-        const index = dictionary[name];
-        if (index !== undefined) influences[index] = value;
+  const applyToObject = (root: THREE.Group) => {
+    root.traverse((object) => {
+      if (!(object instanceof THREE.Mesh)) return;
+      const influences = object.morphTargetInfluences;
+      const dictionary = object.morphTargetDictionary;
+      if (influences && dictionary) {
+        for (const [name, value] of Object.entries(point.morphs)) {
+          const index = dictionary[name];
+          if (index !== undefined) influences[index] = value;
+        }
       }
-    }
-    const materials = Array.isArray(object.material) ? object.material : [object.material];
-    for (const material of materials) {
-      if (!(material instanceof THREE.MeshStandardMaterial)) continue;
-      if (material.name === 'skin') material.color.set(profile.skin);
-      if (material.name === 'hair') material.color.set(profile.hair);
-      if (material.name === 'eyes') material.color.set(profile.eyes);
-    }
-  });
+      const materials = Array.isArray(object.material) ? object.material : [object.material];
+      for (const material of materials) {
+        if (!(material instanceof THREE.MeshStandardMaterial)) continue;
+        if (material.name === 'skin') material.color.set(profile.skin);
+        if (material.name === 'hair') material.color.set(profile.hair);
+        if (material.name === 'eyes') material.color.set(profile.eyes);
+      }
+    });
+  };
+  applyToObject(model);
+  if (handle.hair) applyToObject(handle.hair);
 }

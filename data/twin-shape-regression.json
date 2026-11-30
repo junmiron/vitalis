@@ -1,0 +1,181 @@
+{
+  "schema_version": 1,
+  "fixture": false,
+  "provenance": "Aggregate coefficients only: synthetic Anny 0.6.2 phenotype sweeps (topology=makehuman), muscle and stomach-tone sweeps, plus public MakeHuman/WHO priors. No personal data, no patient baselines and no model files are stored here.",
+  "by_sex": {
+    "masculine": {
+      "fat_base": {
+        "fat_global": 1.0,
+        "fat_abdomen": 1.0557,
+        "fat_trunk": 1.0836,
+        "fat_arm_l": 1.0,
+        "fat_arm_r": 1.0,
+        "fat_thigh_l": 0.9303,
+        "fat_thigh_r": 0.9303
+      },
+      "muscle_base": {
+        "muscle_global": 1.0,
+        "muscle_chest": 1.0,
+        "muscle_arm_l": 1.0,
+        "muscle_arm_r": 1.0,
+        "muscle_thigh_l": 1.0279,
+        "muscle_thigh_r": 1.0279
+      },
+      "fat_age": {
+        "fat_global": 0.0,
+        "fat_abdomen": -0.9868,
+        "fat_trunk": -0.6327,
+        "fat_arm_l": 0.0,
+        "fat_arm_r": 0.0,
+        "fat_thigh_l": 0.0,
+        "fat_thigh_r": 0.0
+      },
+      "muscle_age": {
+        "muscle_global": 0.1264,
+        "muscle_chest": 0.0,
+        "muscle_arm_l": 1.0131,
+        "muscle_arm_r": 1.0131,
+        "muscle_thigh_l": -0.7603,
+        "muscle_thigh_r": -0.7603
+      },
+      "fat_hip": {
+        "fat_global": 0.0,
+        "fat_abdomen": 0.1993,
+        "fat_trunk": 0.299,
+        "fat_arm_l": 0.0,
+        "fat_arm_r": 0.0,
+        "fat_thigh_l": -0.2392,
+        "fat_thigh_r": -0.2392
+      },
+      "muscle_hip": {
+        "muscle_global": 0.0,
+        "muscle_chest": 0.0,
+        "muscle_arm_l": 0.0,
+        "muscle_arm_r": 0.0,
+        "muscle_thigh_l": 0.0,
+        "muscle_thigh_r": 0.0
+      },
+      "fat_muscle": {
+        "fat_global": 0.0,
+        "fat_abdomen": 0.1179,
+        "fat_trunk": 0.1175,
+        "fat_arm_l": 0.0,
+        "fat_arm_r": 0.0,
+        "fat_thigh_l": 0.0,
+        "fat_thigh_r": 0.0
+      },
+      "muscle_muscle": {
+        "muscle_global": -0.0793,
+        "muscle_chest": 0.0,
+        "muscle_arm_l": -0.1555,
+        "muscle_arm_r": -0.1555,
+        "muscle_thigh_l": -0.003,
+        "muscle_thigh_r": -0.003
+      },
+      "fat_tone": {
+        "fat_global": 0.0,
+        "fat_abdomen": -0.0048,
+        "fat_trunk": 0.0,
+        "fat_arm_l": 0.0,
+        "fat_arm_r": 0.0,
+        "fat_thigh_l": 0.0,
+        "fat_thigh_r": 0.0
+      },
+      "muscle_tone": {
+        "muscle_global": 0.0048,
+        "muscle_chest": 0.0,
+        "muscle_arm_l": 0.0,
+        "muscle_arm_r": 0.0,
+        "muscle_thigh_l": 0.0,
+        "muscle_thigh_r": 0.0
+      }
+    },
+    "feminine": {
+      "fat_base": {
+        "fat_global": 1.0,
+        "fat_abdomen": 1.0665,
+        "fat_trunk": 1.0998,
+        "fat_arm_l": 1.0,
+        "fat_arm_r": 1.0,
+        "fat_thigh_l": 0.9169,
+        "fat_thigh_r": 0.9169
+      },
+      "muscle_base": {
+        "muscle_global": 1.0,
+        "muscle_chest": 1.0,
+        "muscle_arm_l": 1.0,
+        "muscle_arm_r": 1.0,
+        "muscle_thigh_l": 1.0333,
+        "muscle_thigh_r": 1.0333
+      },
+      "fat_age": {
+        "fat_global": 0.0,
+        "fat_abdomen": -1.1544,
+        "fat_trunk": -0.4747,
+        "fat_arm_l": 0.0,
+        "fat_arm_r": 0.0,
+        "fat_thigh_l": 0.0,
+        "fat_thigh_r": 0.0
+      },
+      "muscle_age": {
+        "muscle_global": 0.3277,
+        "muscle_chest": 0.0,
+        "muscle_arm_l": 1.3128,
+        "muscle_arm_r": 1.3128,
+        "muscle_thigh_l": -0.6573,
+        "muscle_thigh_r": -0.6573
+      },
+      "fat_hip": {
+        "fat_global": 0.0,
+        "fat_abdomen": 0.0863,
+        "fat_trunk": 0.1294,
+        "fat_arm_l": 0.0,
+        "fat_arm_r": 0.0,
+        "fat_thigh_l": -0.1035,
+        "fat_thigh_r": -0.1035
+      },
+      "muscle_hip": {
+        "muscle_global": 0.0,
+        "muscle_chest": 0.0,
+        "muscle_arm_l": 0.0,
+        "muscle_arm_r": 0.0,
+        "muscle_thigh_l": 0.0,
+        "muscle_thigh_r": 0.0
+      },
+      "fat_muscle": {
+        "fat_global": 0.0,
+        "fat_abdomen": 0.143,
+        "fat_trunk": 0.0131,
+        "fat_arm_l": 0.0,
+        "fat_arm_r": 0.0,
+        "fat_thigh_l": 0.0,
+        "fat_thigh_r": 0.0
+      },
+      "muscle_muscle": {
+        "muscle_global": -0.1069,
+        "muscle_chest": 0.0,
+        "muscle_arm_l": -0.1321,
+        "muscle_arm_r": -0.1321,
+        "muscle_thigh_l": -0.0817,
+        "muscle_thigh_r": -0.0817
+      },
+      "fat_tone": {
+        "fat_global": 0.0,
+        "fat_abdomen": -0.0053,
+        "fat_trunk": 0.0,
+        "fat_arm_l": 0.0,
+        "fat_arm_r": 0.0,
+        "fat_thigh_l": 0.0,
+        "fat_thigh_r": 0.0
+      },
+      "muscle_tone": {
+        "muscle_global": 0.0053,
+        "muscle_chest": 0.0,
+        "muscle_arm_l": 0.0,
+        "muscle_arm_r": 0.0,
+        "muscle_thigh_l": 0.0,
+        "muscle_thigh_r": 0.0
+      }
+    }
+  }
+}

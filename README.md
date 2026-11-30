@@ -94,12 +94,12 @@ Method details and references: [`docs/`](docs/).
 
 ### Digital Twin
 
-Two presets, selected via `GET /v1/analytics/body-model?preset=study|studio`:
+Two presets, each with masculine and feminine presentations, selected via `GET /v1/analytics/body-model?preset=study|studio&presentation=masculine|feminine`:
 
-- **Study**: procedural MIT-licensed mesh.
-- **Studio**: MakeHuman-derived CC0 mesh.
+- **Study**: procedural MIT-licensed body with no clothing or hair.
+- **Studio**: MakeHuman-derived CC0 human with fitted shorts (plus a top for feminine), short/long hair overlays, and a locally generated tintable skin albedo.
 
-Both carry 14 morph targets driven by `src/vitalis/analytics/body_model.py` from recorded body-composition data. Appearance settings stay in browser `localStorage`. Licenses: [`LICENSES.md`](LICENSES.md).
+All four assets carry 14 morph targets driven by `src/vitalis/analytics/body_model.py` from recorded body-composition data; Studio garments and hair overlays carry them too. Optional local shape-profile fields (sex, height, age, hip) feed an Anny-derived regression table. Appearance, shape profile and callout settings stay in browser `localStorage`. Licenses: [`LICENSES.md`](LICENSES.md).
 
 ## Development
 
@@ -126,8 +126,8 @@ cd apps/web && npm run typecheck && npm run build
 | [`src/vitalis/brand.py`](src/vitalis/brand.py) | Shared product and Digital Twin names |
 | [`apps/web/`](apps/web) | React web application |
 | [`examples/synthetic-exports/`](examples/synthetic-exports) | Committed zero-PHI sample pack for offline end-to-end testing |
-| [`data/`](data) | Educational reference catalog and per-preset twin calibration tables |
-| [`scripts/`](scripts) | Offline Digital Twin asset and calibration generators (not run in CI) |
+| [`data/`](data) | Educational reference catalog, per-preset/per-presentation twin calibrations and the aggregate Anny shape-regression table |
+| [`scripts/`](scripts) | Offline Digital Twin asset, hair, regression and calibration generators (not run in CI) |
 | [`docs/`](docs) | Architecture, statistical methods, file formats, non-medical guardrails, local LLM setup, ADRs |
 
 ## Privacy and security

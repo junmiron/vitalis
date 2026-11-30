@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from vitalis.analytics import load_twin_calibration
+from vitalis.analytics import ALL_MORPH_NAMES, load_twin_calibration
 from vitalis.api.config import REPO_ROOT
 from vitalis.api.main import create_app
 from vitalis.canonical import DuckDBStore, Observation
@@ -20,7 +22,12 @@ def _obs(metric: str, value: float, source: str = "renpho_csv", day: datetime = 
     return Observation(metric_id=metric, ts=day, value=value, unit="", source_system=source)
 
 
-def _app(tmp_path: Path, *, calibration: Path | None = None):
+def _app(
+    tmp_path: Path,
+    *,
+    calibration: Path | None = None,
+    regression: Path | None = None,
+):
     from vitalis.api.config import Settings
 
     settings = Settings(
@@ -28,9 +35,30 @@ def _app(tmp_path: Path, *, calibration: Path | None = None):
         data_dir=tmp_path,
         db_path=tmp_path / "twin.duckdb",
         twin_calibration_path=calibration or REPO_ROOT / "data" / "twin-calibration.json",
+        twin_shape_regression_path=regression or REPO_ROOT / "data" / "twin-shape-regression.json",
     )
     app = create_app(settings)
     return app
+
+
+@contextmanager
+def app_context(
+    directory: Path,
+    observations: list[Observation],
+    *,
+    regression: Path | None = None,
+) -> Iterator[TestClient]:
+    directory.mkdir(parents=True, exist_ok=True)
+    with TestClient(_app(directory, regression=regression)) as client:
+        store: DuckDBStore = client.app.state.vitalis.store
+        store.insert_observations(observations)
+        yield client
+
+
+def _day_point(client: TestClient, query: str = "/v1/analytics/body-model?window_days=90") -> dict:
+    response = client.get(query)
+    assert response.status_code == 200, response.text
+    return next(point for point in response.json()["points"] if point["date"] == "2026-08-10")
 
 
 def test_body_model_endpoint_returns_timeline_and_14_morphs(tmp_path: Path) -> None:
@@ -81,6 +109,50 @@ def test_body_model_prefers_one_source_family_per_day(tmp_path: Path) -> None:
         assert point["inputs"]["weight_kg"] == 70.53
         assert point["inputs"]["fat_mass_kg"] == 14.22
         assert point["inputs"]["mixed_source"] is True
+
+
+def test_metabolic_age_proxy_does_not_change_source_family(tmp_path: Path) -> None:
+    observations = [
+        _obs("weight.kg", 75.8, source="apple_export"),
+        _obs("body.fat.pct", 13.7, source="apple_export"),
+        _obs("body.fat_mass.kg", 14.22, source="renpho_csv"),
+        _obs("body.muscle.kg", 38.93, source="renpho_csv"),
+        _obs("weight.kg", 70.53, source="renpho_csv"),
+    ]
+    with app_context(tmp_path / "plain", observations) as plain:
+        baseline = _day_point(plain)
+    with app_context(
+        tmp_path / "age",
+        observations + [_obs("metabolic.age.years", 31.0, source="apple_export")],
+    ) as aged:
+        point = _day_point(aged)
+    assert point["inputs"]["source_system"] == baseline["inputs"]["source_system"]
+    assert point["inputs"]["weight_kg"] == baseline["inputs"]["weight_kg"]
+    assert point["inputs"]["fat_mass_kg"] == baseline["inputs"]["fat_mass_kg"]
+    assert point["inputs"]["mixed_source"] == baseline["inputs"]["mixed_source"]
+    assert point["inputs"]["height_cm"] == baseline["inputs"]["height_cm"]
+    assert point["inputs"]["age_years"] == 31.0
+    assert "age_years" in point["estimated"]
+
+
+def test_regression_table_changes_returned_morphs(tmp_path: Path) -> None:
+    observations = [
+        _obs("weight.kg", REFERENCE.weight_kg),
+        _obs("height.cm", REFERENCE.height_cm),
+        _obs("body.fat_mass.kg", REFERENCE.fat_mass_kg + 2.0),
+        _obs("body.muscle.kg", REFERENCE.muscle_kg + 2.0),
+        _obs("body.fat.pct", 22.0),
+        _obs("waist.circumference", 82.0),
+    ]
+    query = "/v1/analytics/body-model?window_days=90&sex=feminine&age_years=65&hip_cm=108"
+    with app_context(tmp_path / "with", observations, regression=None) as with_table:
+        with_morphs = _day_point(with_table, query)["morphs"]
+    with app_context(
+        tmp_path / "without", observations, regression=tmp_path / "absent.json"
+    ) as without_table:
+        without_morphs = _day_point(without_table, query)["morphs"]
+    assert with_morphs != without_morphs
+    assert set(with_morphs) == set(ALL_MORPH_NAMES)
 
 
 def test_body_model_rejects_overlong_window_and_missing_calibration(tmp_path: Path) -> None:

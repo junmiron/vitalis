@@ -172,6 +172,13 @@ export interface SummaryEnvelope {
   model_id: string;
 }
 
+export interface TwinShapeQuery {
+  height_cm?: number;
+  sex?: 'masculine' | 'feminine';
+  age_years?: number;
+  hip_cm?: number;
+}
+
 export const api = {
   async healthz(signal?: AbortSignal): Promise<HealthResponse> {
     const res = await request<HealthResponse>('/v1/healthz', { signal });
@@ -212,14 +219,23 @@ export const api = {
     request<QualityRow[]>(`/v1/analytics/quality?window_days=${windowDays}`, { signal }),
   bodyModel: (
     preset: 'study' | 'studio' = 'study',
+    presentation: 'masculine' | 'feminine' = 'masculine',
     windowDays = 3650,
     maxPoints = 400,
+    shape: TwinShapeQuery = {},
     signal?: AbortSignal,
-  ) =>
-    request<BodyModelResponse>(
-      `/v1/analytics/body-model?preset=${preset}&window_days=${windowDays}&max_points=${maxPoints}`,
-      { signal },
-    ),
+  ) => {
+    const params = new URLSearchParams({
+      preset,
+      presentation,
+      window_days: String(windowDays),
+      max_points: String(maxPoints),
+    });
+    for (const [key, value] of Object.entries(shape)) {
+      if (value !== undefined && value !== null) params.set(key, String(value));
+    }
+    return request<BodyModelResponse>(`/v1/analytics/body-model?${params.toString()}`, { signal });
+  },
   referenceFor: (topicId: string, lang: 'en' | 'es', signal?: AbortSignal) =>
     request<{
       topic_id: string;

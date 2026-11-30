@@ -44,6 +44,7 @@ export interface AssistantChatResponse {
 export interface BodyModelResponse {
   window_days: number;
   preset?: "study" | "studio";
+  presentation?: "masculine" | "feminine";
   preset_default?: "study" | "studio";
   fixture?: boolean;
   reference: TwinReferenceOut;
@@ -384,6 +385,9 @@ export interface TwinInputsOut {
   bmi?: number | null;
   visceral_fat?: number | null;
   waist_cm?: number | null;
+  sex?: "masculine" | "feminine" | null;
+  age_years?: number | null;
+  hip_cm?: number | null;
   source_system: string;
   mixed_source?: boolean;
 }

@@ -128,7 +128,9 @@ def signed_volume(vertices: np.ndarray, triangles: np.ndarray) -> float:
 
 def waist_perimeter(vertices: np.ndarray, height: float) -> float:
     ring_y = 0.63 * height
-    band = vertices[(np.abs(vertices[:, 1] - ring_y) < 0.02) & (np.abs(vertices[:, 0]) < 0.22)]
+    # Arms hang beside the torso in the exported pose; a narrow x window keeps
+    # hands and arms out of the waist measurement.
+    band = vertices[(np.abs(vertices[:, 1] - ring_y) < 0.02) & (np.abs(vertices[:, 0]) < 0.10)]
     if len(band) < 3:
         raise ValueError("no waist ring vertices")
     centre = band[:, [0, 2]].mean(axis=0)
@@ -147,11 +149,17 @@ def main() -> None:
     args = parser.parse_args()
 
     gltf, binary = read_glb(args.glb)
-    body = next(
+    targeted = [
         mesh
         for mesh in gltf["meshes"]
         if len(mesh["primitives"][0].get("targets", [])) == len(EXPECTED_NAMES)
+    ]
+    body = next(
+        (mesh for mesh in targeted if mesh.get("name") in {"body", "base.001"}),
+        targeted[0] if targeted else None,
     )
+    if body is None:
+        raise ValueError("no morph-target body mesh in GLB")
     primitive = body["primitives"][0]
     position_index = primitive["attributes"]["POSITION"]
     base = accessor_data(gltf, binary, position_index)

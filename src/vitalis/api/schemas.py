@@ -368,6 +368,9 @@ class TwinInputsOut(BaseModel):
     bmi: float | None = None
     visceral_fat: float | None = None
     waist_cm: float | None = None
+    sex: Literal["masculine", "feminine"] | None = None
+    age_years: float | None = None
+    hip_cm: float | None = None
     source_system: str
     mixed_source: bool = False
 
@@ -398,6 +401,7 @@ class TwinReferenceOut(BaseModel):
 class BodyModelResponse(BaseModel):
     window_days: int
     preset: Literal["study", "studio"] = "study"
+    presentation: Literal["masculine", "feminine"] = "masculine"
     preset_default: Literal["study", "studio"] = "study"
     fixture: bool = False
     reference: TwinReferenceOut

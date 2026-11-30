@@ -27,3 +27,7 @@
 ## ADR-007: Fresh Demo Packs and Idempotent Reset
 - **Decision**: Generate the demo export pack in a temporary directory on each request. A confirmed reset purges user data under an operation lock, with retry records kept outside `USER_DATA_TABLES`.
 - **Rationale**: Committed fixtures can drift from the generator; generating at request time exercises the current metric mapping. Idempotency protects a destructive operation from network retries.
+
+## ADR-008: User-Selected Body Presentation
+- **Decision**: Offer masculine and feminine Digital Twin presentations as a visual profile choice, with four calibrated assets and no inference from health data.
+- **Rationale**: Different body geometries need their own morph calibration; presentation is a user preference, not a clinical classification. Per-presentation assets keep the distinction explicit and safe.
