@@ -113,6 +113,42 @@ uv run pytest -q
 cd apps/web && npm run typecheck && npm run build
 ```
 
+### Regenerating Digital Twin assets (optional)
+
+Committed meshes and calibration tables are sufficient to run Vitalis. These generators are offline and are not run in CI.
+
+Study meshes need only the project environment:
+
+```bash
+python scripts/build_twin_asset.py \
+  --output apps/web/src/assets/body-study-masculine.glb \
+  --calibration data/twin-calibration-study-masculine.json \
+  --presentation masculine
+```
+
+Studio meshes and hair overlays need Blender 5.3 with the MPFB2 extension and locally extracted MakeHuman Community asset packs passed via `--assets-dir`. No asset packs are committed. Repeat the commands with the other presentation or hair style as needed.
+
+```bash
+blender -b -noaudio --python scripts/build_twin_asset_blender.py -- \
+  apps/web/src/assets/body-studio-masculine.glb \
+  --presentation masculine --assets-dir <extracted-packs>
+
+blender -b -noaudio --python scripts/build_twin_hair_blender.py -- \
+  apps/web/src/assets/hair-long-masculine.glb \
+  --presentation masculine --assets-dir <extracted-packs> --style long
+```
+
+The aggregate shape-regression table needs a separate environment; PyTorch is only needed there and is never imported by the app:
+
+```bash
+uv venv .venv-assets
+uv pip install --python .venv-assets anny
+ANNY_CACHE_DIR=<local-cache> .venv-assets/bin/python \
+  scripts/build_twin_anny_fit.py --output data/twin-shape-regression.json
+```
+
+After changing a mesh, regenerate its calibration with `scripts/calibrate_twin_glb.py`. Licences and provenance are in `LICENSES.md`.
+
 ### Repository map
 
 | Path | Purpose |
