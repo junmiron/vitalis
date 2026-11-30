@@ -147,7 +147,7 @@ MIT. See [`LICENSE`](LICENSE) and [`LICENSES.md`](LICENSES.md) for asset and dep
 <details>
 <summary>Read the full notice</summary>
 
-### Intended purpose
+# Intended Purpose
 
 This software is an educational and demonstration project designed to showcase data integration, analytics, visualisation, and AI-assisted exploration of personal health and wellness data.
 
@@ -172,7 +172,7 @@ The software is not intended for use in clinical environments, healthcare delive
 
 All outputs should be interpreted as informational observations derived from available data and should not be relied upon as a substitute for professional medical advice, diagnosis, or treatment.
 
-### Legal notice and disclaimer
+# Legal Notice and Disclaimer
 
 This application is provided solely as an educational, research, and portfolio demonstration project.
 
