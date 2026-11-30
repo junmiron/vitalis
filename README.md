@@ -1,10 +1,153 @@
 # Vitalis — Personal Health Data Explorer
 
-An offline-first, single-user educational and portfolio workbench for integrating, visualising, and exploring personal health and wellness file exports using deterministic time-series statistics and an optional local OpenAI-compatible LLM.
+[![CI](https://github.com/junmiron/vitalis/actions/workflows/ci.yml/badge.svg)](https://github.com/junmiron/vitalis/actions)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Python](https://img.shields.io/badge/python-3.12%20%7C%203.13-blue)
+![Offline first](https://img.shields.io/badge/data-stays%20on%20your%20machine-green)
+
+**Bring your health and fitness exports together, explore trends with robust statistics, and optionally ask questions with a local LLM. Everything runs on your machine.**
+
+[**Recorded demo (synthetic data)**](https://portfolio-jun-9193.vercel.app/vitalis/demo/) · [Quickstart](#quickstart) · [How it works](#how-it-works) · [Docs](docs/)
+
+![Vitalis overview](docs/images/overview.png)
+
+> **Educational and portfolio project. Not a medical device.** Vitalis does not diagnose, monitor, predict, or treat anything, and its outputs are exploratory observations only. See the [full notice](#intended-purpose-and-legal-notice).
 
 ---
 
-# Intended Purpose
+## What it does
+
+- **Imports your exports, fully offline.** Apple Health, Google Takeout / Health Connect, Renpho scale CSVs (EN and ES), lab PDFs (with mandatory human review), local FHIR R4/R5 bundles, and manual entries.
+- **Finds trends and changes.** Shows whether a metric is really moving, when its behaviour shifted, and which days look unusual.
+- **Screens for associations.** Flags metrics that move together, with multiple-testing correction. Strictly observational, never causal.
+- **Compares periods.** Before/after and period-over-period comparisons, plus weekday and monthly seasonality.
+- **Visualises a Digital Twin.** A body model driven by your recorded body-composition data, in two realism presets.
+- **Answers questions locally (optional).** A chat assistant that talks only to a loopback LLM server (LM Studio, Ollama, llama.cpp) and reads your data through read-only tools. Everything else works with no GPU and no LLM.
+
+## Why it's built this way
+
+| Principle | What that means in practice |
+|---|---|
+| **Offline by design** | No cloud OAuth, no web scraping, and no third-party telemetry. The LLM gateway accepts loopback addresses only. |
+| **Deterministic first, LLM second** | All statistics are computed by tested code. The LLM can only call read-only queries, and every number it states is checked against an allow-list. |
+| **Careful about claims** | A dual-gate compliance firewall keeps the assistant non-medical. Reference links are static and decoupled from personal values. |
+| **Auditable** | Local SHA-256 hash-chained audit log, quarantine tracking for bad records, and source-precedence rules for duplicate data. |
+
+## Quickstart
+
+Zero GPU, zero personal data required.
+
+```bash
+# 1. Install Python dependencies (Python 3.12 or 3.13)
+uv sync --extra pdf --extra llm --extra dev
+
+# 2. Build the web app
+cd apps/web && npm ci && npm run build && cd ../..
+
+# 3. Launch on http://127.0.0.1:8777 (starts empty)
+uv run python -m vitalis.api.main
+```
+
+Open <http://127.0.0.1:8777> and click **Load Sample Demo Data** on the Overview or Import page. This generates a synthetic pack (Apple, Google, Renpho, and six lab markers). It asks for confirmation before replacing existing local data.
+
+### Optional: local conversational AI
+
+1. Start LM Studio, Ollama, `llama.cpp`, or any OpenAI-compatible server on loopback (default `http://127.0.0.1:1234/v1`).
+2. Copy `.env.example` to `.env` and set `VITALIS_LMS_BASE_URL` if you use another port.
+3. Restart the app. The **Data Assistant** page switches from deterministic offline mode to multi-turn Q&A.
+
+Reasoning models may need a higher `max_tokens` in the in-app LLM settings. See [`docs/local-llm-setup.md`](docs/local-llm-setup.md).
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[Local exports<br/>Apple · Google · Renpho<br/>Lab PDF · FHIR · manual] --> B[Hardened importers]
+    B --> C[(DuckDB store<br/>+ audit log)]
+    C --> D[Deterministic analytics]
+    D --> E[FastAPI]
+    C --> F[Read-only tools]
+    F --> G[Optional local LLM<br/>loopback only]
+    G --> E
+    E --> H[React web app]
+```
+
+| Layer | Details |
+|---|---|
+| **Storage** | Single embedded DuckDB file (`var/vitalis.duckdb`): columnar time series, `QUALIFY ROW_NUMBER()` source-precedence resolution, bounded quarantine tracking, SHA-256 hash-chained audit log. |
+| **Analytics** | See the table below. |
+| **API** | FastAPI with CSRF/Host guard, SSE streaming, HTML/PDF statistical summary generator. |
+| **Web app** | React 19, TypeScript, Tailwind v4, ECharts, 8 views. |
+| **Reproducible demo** | `POST /v1/imports/demo` builds a fresh zero-PHI pack per request. `{reset:true, confirm:"DELETE ALL DATA"}` replaces local data under an operation lock; an `Idempotency-Key` makes retries safe. |
+
+### Analytics at a glance
+
+| Question | Method |
+|---|---|
+| Is this metric really trending? | Calendar-day Theil–Sen slopes with moving-block bootstrap 95% CIs; Hamed–Rao autocorrelation-corrected Mann–Kendall test |
+| When did behaviour change? | AR(1)-prewhitened PELT / optimal-partitioning change-points, Hedges' *g* effect sizes, step-vs-ramp BIC classification |
+| What looks unusual? | Rolling median/MAD outlier bands; Ledoit–Wolf shrinkage Mahalanobis distance for multivariate drift |
+| What moves together? | Lagged Spearman and partial correlation, Bartlett effective sample size (*n*<sub>eff</sub>), Benjamini–Hochberg FDR *q*-values |
+| How do two periods differ? | Hodges–Lehmann shift, Mann–Whitney *U*, Cliff's δ; weekday and monthly seasonality profiles |
+
+Method details and references: [`docs/`](docs/).
+
+### Digital Twin
+
+Two presets, selected via `GET /v1/analytics/body-model?preset=study|studio`:
+
+- **Study**: procedural MIT-licensed mesh.
+- **Studio**: MakeHuman-derived CC0 mesh.
+
+Both carry 14 morph targets driven by `src/vitalis/analytics/body_model.py` from recorded body-composition data. Appearance settings stay in browser `localStorage`. Licenses: [`LICENSES.md`](LICENSES.md).
+
+## Development
+
+Quality gates, all of which should pass before a PR:
+
+```bash
+uv run ruff check . && uv run ruff format --check .
+uv run python scripts/security_review.py
+uv run python scripts/gen_api_types.py --check
+uv run pytest -q
+cd apps/web && npm run typecheck && npm run build
+```
+
+### Repository map
+
+| Path | Purpose |
+|---|---|
+| [`src/vitalis/canonical/`](src/vitalis/canonical) | Metric catalogue, UCUM unit registry, DuckDB schema and store, Parquet/ZIP portability |
+| [`src/vitalis/importers/`](src/vitalis/importers) | Hardened offline importers (Apple Health, Google Takeout, Renpho, Lab PDF, local FHIR) |
+| [`src/vitalis/analytics/`](src/vitalis/analytics) | Descriptive statistics, trends, change-points, outliers, associations, comparisons, Digital Twin solver |
+| [`src/vitalis/llm/`](src/vitalis/llm) | Loopback LLM gateway, PHI scrubber, compliance firewall, multi-turn tool assistant |
+| [`src/vitalis/references/`](src/vitalis/references) | Zero-network static reference loader and domain allowlist |
+| [`src/vitalis/api/`](src/vitalis/api) | FastAPI routers, CSRF/Host guard, summary generator |
+| [`src/vitalis/brand.py`](src/vitalis/brand.py) | Shared product and Digital Twin names |
+| [`apps/web/`](apps/web) | React web application |
+| [`examples/synthetic-exports/`](examples/synthetic-exports) | Committed zero-PHI sample pack for offline end-to-end testing |
+| [`data/`](data) | Educational reference catalog and per-preset twin calibration tables |
+| [`scripts/`](scripts) | Offline Digital Twin asset and calibration generators (not run in CI) |
+| [`docs/`](docs) | Architecture, statistical methods, file formats, non-medical guardrails, local LLM setup, ADRs |
+
+## Privacy and security
+
+- Your data never leaves your machine. Vitalis makes no outbound network calls, and the LLM gateway accepts loopback addresses only.
+- Never commit personal exports, `var/`, `.env`, or API keys. The repo's `.gitignore` covers these paths.
+- The public walkthrough steps through captured screens from a local synthetic-data run; it has no live backend, and the app itself always runs locally.
+
+## License
+
+MIT. See [`LICENSE`](LICENSE) and [`LICENSES.md`](LICENSES.md) for asset and dependency licenses.
+
+---
+
+## Intended purpose and legal notice
+
+<details>
+<summary>Read the full notice</summary>
+
+### Intended purpose
 
 This software is an educational and demonstration project designed to showcase data integration, analytics, visualisation, and AI-assisted exploration of personal health and wellness data.
 
@@ -29,9 +172,7 @@ The software is not intended for use in clinical environments, healthcare delive
 
 All outputs should be interpreted as informational observations derived from available data and should not be relied upon as a substitute for professional medical advice, diagnosis, or treatment.
 
----
-
-# Legal Notice and Disclaimer
+### Legal notice and disclaimer
 
 This application is provided solely as an educational, research, and portfolio demonstration project.
 
@@ -47,70 +188,4 @@ The developer makes no representations or warranties regarding the accuracy, com
 
 By using this software, users acknowledge that all outputs are provided "as is" for educational and demonstration purposes only and accept full responsibility for independently verifying any information before acting upon it.
 
----
-
-## Architecture Highlights
-
-- **100% Offline File-Export Ingestion**: Imports local Apple Health `export.zip`/`export.xml`, Google Takeout / Health Connect `ZIP`/`JSON`/`CSV`, Renpho scale CSVs (EN & ES), Lab PDF reports (with mandatory human-in-the-loop review), local FHIR R4/R5 `Bundle` JSON files, and manual entries. **No online services, cloud OAuth, or web scraping.**
-- **Single Embedded DuckDB Store (`var/vitalis.duckdb`)**: Vectorized columnar time-series storage with `QUALIFY ROW_NUMBER()` source-precedence resolution, bounded quarantine tracking, and a SHA-256 hash-chained local audit log.
-- **Deterministic Exploratory Analytics**:
-  - Calendar-day Theil–Sen robust slopes with moving-block bootstrap 95% CIs and Hamed–Rao (1998) autocorrelation-corrected Mann–Kendall tests.
-  - AR(1)-prewhitened PELT/optimal-partitioning change-point detection with Hedges' *g* effect sizes and step-vs-ramp BIC classification.
-  - Rolling median/MAD univariate outlier bands and Ledoit–Wolf shrinkage Mahalanobis multivariate state-drift distances.
-  - Lagged Spearman & partial-correlation association screening with Bartlett effective sample size ($n_{\text{eff}}$) and Benjamini–Hochberg FDR *q*-values (strictly observational, never causal).
-  - Period-over-period comparisons (Hodges–Lehmann shift, Mann–Whitney *U*, Cliff's $\delta$) and weekday/monthly seasonality profiles.
-- **Zero-Network Educational Reference Catalog**: Static curated references (`data/educational-references.yaml`) linking metrics and statistical methods to MedlinePlus, NIH, CDC, NHS, OpenMD, and peer-reviewed DOIs, structurally decoupled from personal values.
-- **Digital Twin with Two Realism Presets**: Study renders a procedural MIT-licensed mesh; Studio renders a MakeHuman-derived CC0 mesh. Both carry 14 morph targets on the body and underwear, driven by `src/vitalis/analytics/body_model.py` from recorded body-composition data. Presets are selected via `GET /v1/analytics/body-model?preset=study|studio`; appearance and callout settings stay in browser `localStorage`.
-- **Reproducible Demo Loader**: `POST /v1/imports/demo` generates a fresh zero-PHI pack in a temporary directory for each request. A body of `{reset:true, confirm:"DELETE ALL DATA"}` replaces local user data under an operation lock; an `Idempotency-Key` makes retries safe and its records survive purge.
-- **Optional Local LLM Data Assistant**: Connects strictly to a loopback OpenAI-compatible server (for example LM Studio, Ollama, or llama.cpp on `http://127.0.0.1:1234/v1`; any local port is configurable) for ChatGPT-style multi-turn Q&A with read-only DuckDB tool calling, real SSE streaming, numeric allow-list verification, and a dual-gate non-medical compliance firewall. Core analytics, charts, and deterministic summaries work without any GPU or LLM running.
-
----
-
-## 60-Second Quickstart (Zero-GPU Synthetic Demo)
-
-```bash
-# 1. Install Python dependencies (Python 3.12 or 3.13)
-uv sync --extra pdf --extra llm --extra dev
-
-# 2. Build the React web shell
-cd apps/web && npm ci && npm run build && cd ../..
-
-# 3. Launch Vitalis on http://127.0.0.1:8777 (starts with zero user data)
-uv run python -m vitalis.api.main
-```
-
-Open `http://127.0.0.1:8777` in your browser. A fresh database contains no user records and no lab results. Click **Load Sample Demo Data** on the Overview or Import page to generate and import a complete synthetic pack (Apple, Google, Renpho and six lab markers); the button asks for confirmation before replacing existing local data.
-
-### Optional: Enable Local Conversational AI
-
-Start LM Studio, Ollama, `llama.cpp`, or another OpenAI-compatible server on loopback (the default is `http://127.0.0.1:1234/v1`). Copy `.env.example` to `.env` and set `VITALIS_LMS_BASE_URL` if you use a different port, then restart `python -m vitalis.api.main`. The **Data Assistant** page automatically switches from deterministic offline mode to interactive multi-turn Q&A. Reasoning models may need a higher `max_tokens` value in the in-app LLM settings; see [`docs/local-llm-setup.md`](docs/local-llm-setup.md).
-
----
-
-## Verification & Quality Gates
-
-```bash
-uv run ruff check . && uv run ruff format --check .
-uv run python scripts/security_review.py
-uv run python scripts/gen_api_types.py --check
-uv run pytest -q
-cd apps/web && npm run typecheck && npm run build
-```
-
-## Repository Map
-
-| Path | Purpose |
-| --- | --- |
-| [`src/vitalis/canonical/`](src/vitalis/canonical/) | Metric catalogue, UCUM unit registry, DuckDB schema & store, Parquet/ZIP portability |
-| [`src/vitalis/importers/`](src/vitalis/importers/) | Hardened offline file importers (Apple Health, Google Takeout, Renpho, Lab PDF, local FHIR) |
-| [`src/vitalis/analytics/`](src/vitalis/analytics/) | Deterministic descriptive statistics, trends, changepoints, outliers, associations, comparisons, and the Digital Twin morph solver |
-| [`src/vitalis/brand.py`](src/vitalis/brand.py) | Shared user-facing product and Digital Twin names |
-| [`src/vitalis/references/`](src/vitalis/references/) | Zero-network static educational reference loader & domain allowlist |
-| [`src/vitalis/llm/`](src/vitalis/llm/) | Optional loopback LLM gateway, PHI scrubber, dual-gate compliance firewall, multi-turn tool assistant |
-| [`src/vitalis/api/`](src/vitalis/api/) | FastAPI routers, CSRF/Host guard, HTML/PDF statistical summary generator |
-| [`apps/web/`](apps/web/) | React 19 + TypeScript + Tailwind v4 + ECharts 8-view web application |
-| [`examples/synthetic-exports/`](examples/synthetic-exports/) | Committed zero-PHI sample export pack for end-to-end offline testing; the demo endpoint regenerates an equivalent pack at runtime |
-| [`scripts/build_twin_asset.py`](scripts/build_twin_asset.py), [`scripts/build_twin_asset_blender.py`](scripts/build_twin_asset_blender.py), [`scripts/calibrate_twin_glb.py`](scripts/calibrate_twin_glb.py) | Offline Digital Twin asset and calibration generators (not run in CI) |
-| [`data/twin-calibration-study.json`](data/twin-calibration-study.json), [`data/twin-calibration-studio.json`](data/twin-calibration-studio.json) | Per-preset morph/waist calibration tables |
-| [`LICENSES.md`](LICENSES.md) | Asset and dependency licenses for both Digital Twin meshes |
-| [`docs/`](docs/) | Architecture, statistical methods, file formats, non-medical guardrails, local LLM setup, ADRs |
+</details>
