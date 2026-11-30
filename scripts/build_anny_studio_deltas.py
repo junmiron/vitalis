@@ -34,12 +34,12 @@ ALL_MORPH_NAMES = _BODY_MODEL.ALL_MORPH_NAMES
 MORPH_CONTROLS: dict[str, dict[str, float | str]] = {
     "fat_global": {"phenotype:weight": 1.0, "phenotype:muscle": 0.2},
     "muscle_global": {"phenotype:muscle": 1.0},
-    "muscle_chest": {"torso-muscle-pectoral-incr": 1.0},
     "muscle_arm_l": {"l-upperarm-muscle-incr": 1.0, "l-upperarm-shoulder-muscle-incr": 1.0},
     "muscle_arm_r": {"r-upperarm-muscle-incr": 1.0, "r-upperarm-shoulder-muscle-incr": 1.0},
     "muscle_thigh_l": {"l-upperleg-muscle-incr": 1.0},
     "muscle_thigh_r": {"r-upperleg-muscle-incr": 1.0},
     "waist_taper": {"stomach-tone-incr": 1.0},
+    "hip_taper": {"hip-scale-horiz-incr": 1.0},
 }
 
 

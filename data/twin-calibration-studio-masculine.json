@@ -19,12 +19,11 @@
     "fat_global": 0.15
   },
   "muscle_fractions": {
-    "muscle_chest": 0.2,
-    "muscle_thigh_l": 0.175,
-    "muscle_thigh_r": 0.175,
-    "muscle_arm_l": 0.075,
-    "muscle_arm_r": 0.075,
-    "muscle_global": 0.3
+    "muscle_global": 0.5,
+    "muscle_arm_l": 0.1,
+    "muscle_arm_r": 0.1,
+    "muscle_thigh_l": 0.2,
+    "muscle_thigh_r": 0.1
   },
   "waist_per_unit": -0.612,
   "waist_ring_height_fraction": 0.63,
@@ -38,14 +37,14 @@
     },
     {
       "name": "fat_abdomen",
-      "region": "abdomen",
+      "region": "torso_waist",
       "tissue": "fat",
       "kg_per_unit": 3.7067,
       "waist_cm_per_unit": 21.4686
     },
     {
       "name": "fat_trunk",
-      "region": "trunk",
+      "region": "torso_chest",
       "tissue": "fat",
       "kg_per_unit": 15.0233,
       "waist_cm_per_unit": 29.1107
@@ -86,39 +85,32 @@
       "waist_cm_per_unit": -2.9615
     },
     {
-      "name": "muscle_chest",
-      "region": "chest",
-      "tissue": "muscle",
-      "kg_per_unit": 1.032,
-      "waist_cm_per_unit": 0.0853
-    },
-    {
       "name": "muscle_arm_l",
       "region": "arm_l",
       "tissue": "muscle",
-      "kg_per_unit": 0.5661,
-      "waist_cm_per_unit": 0.0002
+      "kg_per_unit": 0.1,
+      "waist_cm_per_unit": 0.0
     },
     {
       "name": "muscle_arm_r",
       "region": "arm_r",
       "tissue": "muscle",
-      "kg_per_unit": 0.566,
-      "waist_cm_per_unit": 0.0002
+      "kg_per_unit": 0.1,
+      "waist_cm_per_unit": 0.0
     },
     {
       "name": "muscle_thigh_l",
       "region": "thigh_l",
       "tissue": "muscle",
-      "kg_per_unit": 0.6012,
-      "waist_cm_per_unit": 0.0002
+      "kg_per_unit": 0.5,
+      "waist_cm_per_unit": 0.0
     },
     {
       "name": "muscle_thigh_r",
       "region": "thigh_r",
       "tissue": "muscle",
-      "kg_per_unit": 0.6012,
-      "waist_cm_per_unit": 0.0002
+      "kg_per_unit": 0.5,
+      "waist_cm_per_unit": 0.0
     },
     {
       "name": "waist_taper",
@@ -126,6 +118,13 @@
       "tissue": "shape",
       "kg_per_unit": 0.0,
       "waist_cm_per_unit": -0.612
+    },
+    {
+      "name": "hip_taper",
+      "region": "hip",
+      "tissue": "shape",
+      "kg_per_unit": 0.0,
+      "waist_cm_per_unit": 0.0
     }
   ]
 }

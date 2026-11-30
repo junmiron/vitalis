@@ -95,9 +95,11 @@ export function TwinPage() {
         400,
         {
           height_cm: profile.heightCm ?? undefined,
-          sex: profile.sex ?? undefined,
+          sex: profile.sex ?? presentation,
           age_years: profile.ageYears ?? undefined,
           hip_cm: profile.hipCm ?? undefined,
+          waist_cm: profile.waistCm ?? undefined,
+          chest_cm: profile.chestCm ?? undefined,
         },
         ctrl.signal,
       ),
@@ -127,6 +129,8 @@ export function TwinPage() {
     profile.heightCm,
     profile.ageYears,
     profile.hipCm,
+    profile.waistCm,
+    profile.chestCm,
     profile.hairStyle,
     presentation,
     lang,
@@ -155,6 +159,8 @@ export function TwinPage() {
   const missingProfile =
     profile.sex === null ||
     profile.hipCm === null ||
+    profile.waistCm === null ||
+    profile.chestCm === null ||
     (!profile.heightCm && estimated.includes('height_cm')) ||
     (!profile.ageYears && estimated.includes('age_years'));
 
@@ -320,7 +326,9 @@ export function TwinPage() {
                 [
                   ['twinShapeHeight', 'heightCm', 80, 250],
                   ['twinShapeAge', 'ageYears', 1, 120],
+                  ['twinShapeWaist', 'waistCm', 40, 220],
                   ['twinShapeHip', 'hipCm', 40, 220],
+                  ['twinShapeChest', 'chestCm', 40, 220],
                 ] as const
               ).map(([labelKey, field, min, max]) => (
                 <label key={field} className="block text-xs text-slate-300">

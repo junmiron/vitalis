@@ -368,6 +368,7 @@ class TwinInputsOut(BaseModel):
     bmi: float | None = None
     visceral_fat: float | None = None
     waist_cm: float | None = None
+    chest_cm: float | None = None
     sex: Literal["masculine", "feminine"] | None = None
     age_years: float | None = None
     hip_cm: float | None = None

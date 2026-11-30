@@ -361,6 +361,8 @@ export const dictionaries = {
     twinShapeHeight: 'Height (cm)',
     twinShapeAge: 'Age (years)',
     twinShapeHip: 'Hip circumference (cm)',
+    twinShapeWaist: 'Waist circumference (cm)',
+    twinShapeChest: 'Chest circumference (cm)',
     twinShapeMetabolic: 'Metabolic age from a scale is used as a fallback and marked as estimated.',
     twinShapeEdit: 'Edit shape profile',
     twinShapeDone: 'Done',
@@ -738,6 +740,8 @@ export const dictionaries = {
     twinShapeHeight: 'Altura (cm)',
     twinShapeAge: 'Edad (años)',
     twinShapeHip: 'Circunferencia de cadera (cm)',
+    twinShapeWaist: 'Circunferencia de cintura (cm)',
+    twinShapeChest: 'Circunferencia de pecho (cm)',
     twinShapeMetabolic:
       'La edad metabólica de la báscula se usa como alternativa y se marca como estimada.',
     twinShapeEdit: 'Editar perfil corporal',

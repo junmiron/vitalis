@@ -39,7 +39,6 @@ FAT_NAMES = (
 )
 MUSCLE_NAMES = (
     "muscle_global",
-    "muscle_chest",
     "muscle_arm_l",
     "muscle_arm_r",
     "muscle_thigh_l",
@@ -177,6 +176,8 @@ def build() -> dict:
             "muscle_muscle": muscle_muscle,
             "fat_tone": fat_tone,
             "muscle_tone": muscle_tone,
+            "hip_reference_cm": reference["hip_reference_cm"],
+            "hip_cm_per_unit": reference["hip_cm_per_unit"],
         }
     return {
         "schema_version": 1,

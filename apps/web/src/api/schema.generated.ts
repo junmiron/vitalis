@@ -385,6 +385,7 @@ export interface TwinInputsOut {
   bmi?: number | null;
   visceral_fat?: number | null;
   waist_cm?: number | null;
+  chest_cm?: number | null;
   sex?: "masculine" | "feminine" | null;
   age_years?: number | null;
   hip_cm?: number | null;

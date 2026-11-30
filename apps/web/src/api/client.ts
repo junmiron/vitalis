@@ -177,6 +177,8 @@ export interface TwinShapeQuery {
   sex?: 'masculine' | 'feminine';
   age_years?: number;
   hip_cm?: number;
+  waist_cm?: number;
+  chest_cm?: number;
 }
 
 const nativeApi = {
