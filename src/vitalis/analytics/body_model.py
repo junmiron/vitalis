@@ -89,6 +89,8 @@ class ShapeCoefficients:
     muscle_tone: dict[str, float]
     hip_reference_cm: float
     hip_cm_per_unit: float
+    chest_reference: float
+    chest_cm_per_unit: float
 
 
 @dataclass(frozen=True)
@@ -262,9 +264,17 @@ def load_twin_shape_regression(path: Path) -> TwinShapeRegression:
         hip_per_unit = float(hip_per_unit_str)
         if not math.isfinite(hip_ref) or not math.isfinite(hip_per_unit):
             raise ValueError("invalid masculine.hip fields")
+        # chest_reference / chest_cm_per_unit drive the bounded chest signal that
+        # influences fat_trunk; defaults preserve the prior waist-scaled reference.
+        chest_ref = float(entry.get("chest_reference", 0.0))
+        chest_per_unit = float(entry.get("chest_cm_per_unit", 15.0))
+        if not math.isfinite(chest_ref) or not math.isfinite(chest_per_unit):
+            raise ValueError("invalid masculine.chest fields")
         by_sex[str(sex)] = ShapeCoefficients(
             hip_reference_cm=hip_ref,
             hip_cm_per_unit=hip_per_unit,
+            chest_reference=chest_ref,
+            chest_cm_per_unit=chest_per_unit,
             **groups,  # type: ignore[arg-type]
         )
     if not by_sex:
@@ -358,12 +368,14 @@ def tape_signals(
     chest_signal = 0.0
     waist_signal = 0.0
     if subject.chest_cm and subject.waist_cm and subject.waist_cm > 0:
+        chest_base = (
+            coefficients.chest_reference if coefficients.chest_reference > 0 else waist_reference_cm
+        )
+        chest_ref = chest_base * chest_reference_factor
+        chest_per_unit = coefficients.chest_cm_per_unit or 15.0
         chest_signal = min(
             1.0,
-            max(
-                -1.0,
-                (subject.chest_cm / scale - waist_reference_cm * chest_reference_factor) / 15.0,
-            ),
+            max(-1.0, (subject.chest_cm / scale - chest_ref) / chest_per_unit),
         )
     if subject.waist_cm and subject.waist_cm > 0:
         waist_signal = min(
@@ -413,6 +425,14 @@ def adjusted_fractions(
             min(TAPE_FACTOR_CEILING, 1.0 + TAPE_SIGNAL_GAIN * gain * coefficient * hip_signal),
         )
 
+    def chest_factor(name: str) -> float:
+        if name != "fat_trunk":
+            return 1.0
+        return max(
+            0.2,
+            min(TAPE_FACTOR_CEILING, 1.0 + TAPE_SIGNAL_GAIN * chest_signal),
+        )
+
     fat = {
         name: value
         * max(0.2, min(3.0, 1.0 + coefficients.fat_age[name] * age_delta))
@@ -420,6 +440,7 @@ def adjusted_fractions(
         * max(0.2, min(3.0, 1.0 + coefficients.fat_muscle[name] * muscle_signal))
         * max(0.2, min(3.0, 1.0 + coefficients.fat_tone[name] * tone_signal))
         * max(0.2, min(TAPE_FACTOR_CEILING, 1.0 + TAPE_SIGNAL_GAIN * coefficients.fat_base[name]))
+        * chest_factor(name)
         for name, value in calibration.fat_fractions.items()
     }
     muscle = {
@@ -445,10 +466,10 @@ def solve_morphs(
     *,
     presentation: str = "masculine",
 ) -> TwinMorphs:
-    """Solve 15 influences (14 + hip_taper) from one consistent per-day input vector.
+    """Solve 14 influences from one consistent per-day input vector.
 
     Arm C solver: direct waist signal, hip signal drives thigh/abdomen/trunk,
-    chest signal drives trunk/chest, waist_taper and hip_taper are direct
+    chest signal drives trunk (fat_trunk), waist_taper and hip_taper are direct
     clamps of requested vs predicted dimensions.
     """
     reference = calibration.reference

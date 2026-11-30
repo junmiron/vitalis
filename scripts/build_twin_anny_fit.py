@@ -104,6 +104,7 @@ def build() -> dict:
     for presentation, gender in (("masculine", 0.0), ("feminine", 1.0)):
         base = dict(base_phenotype, gender=gender)
         reference = measure(model, base)
+        wide_hip = measure(model, base, {"hip-scale-horiz-incr": 1.0})
         older = measure(model, dict(base, age=0.8))
         younger = measure(model, dict(base, age=0.2))
         age_span = 0.6
@@ -176,8 +177,10 @@ def build() -> dict:
             "muscle_muscle": muscle_muscle,
             "fat_tone": fat_tone,
             "muscle_tone": muscle_tone,
-            "hip_reference_cm": reference["hip_reference_cm"],
-            "hip_cm_per_unit": reference["hip_cm_per_unit"],
+            "hip_reference_cm": round(reference["hip"] * 100.0, 4),
+            "hip_cm_per_unit": round((wide_hip["hip"] - reference["hip"]) * 100.0, 4),
+            "chest_reference": round(reference["waist"] * 100.0, 4),
+            "chest_cm_per_unit": 15.0,
         }
     return {
         "schema_version": 1,

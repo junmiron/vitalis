@@ -124,6 +124,20 @@ def test_chest_signal_is_bounded_and_presentation_ordered() -> None:
     assert feminine >= masculine
 
 
+def test_chest_cm_drives_fat_trunk() -> None:
+    # non-reference body fat so fat_trunk is non-zero for the chest factor to scale
+    common = {"fat_mass_kg": REFERENCE.fat_mass_kg + 3.0, "body_fat_pct": None}
+    base = solve_morphs(_subject(chest_cm=None, **common), CALIBRATION, REGRESSION).morphs
+    wide_chest = solve_morphs(
+        _subject(chest_cm=REFERENCE.waist_cm + 12.0, **common), CALIBRATION, REGRESSION
+    ).morphs
+    assert base["fat_trunk"] != wide_chest["fat_trunk"]
+    assert base["hip_taper"] == wide_chest["hip_taper"]
+    coefficients = REGRESSION.by_sex["masculine"]
+    assert coefficients.chest_cm_per_unit > 0
+    assert coefficients.chest_reference > 0
+
+
 def test_age_offset_is_bounded_monotonic_and_anchored() -> None:
     assert age_offset(None) == 0.0
     assert age_offset(30.0) == 0.0

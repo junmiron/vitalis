@@ -85,7 +85,9 @@
         "muscle_thigh_r": 0.0
       },
       "hip_reference_cm": 89.4199,
-      "hip_cm_per_unit": 12.6381
+      "hip_cm_per_unit": 12.6381,
+      "chest_reference": 78.4839,
+      "chest_cm_per_unit": 15.0
     },
     "feminine": {
       "fat_base": {
@@ -169,7 +171,9 @@
         "muscle_thigh_r": 0.0
       },
       "hip_reference_cm": 88.1636,
-      "hip_cm_per_unit": 12.9504
+      "hip_cm_per_unit": 12.9504,
+      "chest_reference": 75.5953,
+      "chest_cm_per_unit": 15.0
     }
   }
 }
