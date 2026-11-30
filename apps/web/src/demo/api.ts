@@ -3,6 +3,8 @@ import type {
   AssistantChatResponse,
   HealthResponse,
   MetricBrief,
+  ResearchPreviewConfigRequest,
+  ResearchPreviewConfigResponse,
   TwinShapeQuery,
 } from '../api/client';
 import { demoMode } from './config';
@@ -11,6 +13,7 @@ type StagedAnswer = { question: string; language: string; response: AssistantCha
 
 let responsesPromise: Promise<Record<string, unknown>> | null = null;
 let stagedPromise: Promise<Record<string, StagedAnswer>> | null = null;
+let demoResearchPreview = false;
 
 function url(name: string): string {
   const base = import.meta.env.BASE_URL || '/';
@@ -58,7 +61,8 @@ async function hash(text: string): Promise<string> {
 }
 
 function keyFor(body: AssistantChatRequest): string {
-  return `${body.question}|${body.language}|${body.window_days}|standard`;
+  const mode = body.research_preview ? 'research_preview' : 'standard';
+  return `${body.question}|${body.language}|${body.window_days}|${mode}`;
 }
 
 function healthPayload(): HealthResponse {
@@ -71,7 +75,7 @@ function healthPayload(): HealthResponse {
     metrics_catalog: 0,
     llm_reachable: false,
     llm_models: [],
-    research_preview_enabled: false,
+    research_preview_enabled: demoResearchPreview,
     csrf_token: '',
   };
 }
@@ -190,7 +194,16 @@ export const demoApi = {
   llmConfig: () => staged('/v1/assistant/llm-config'),
   updateLlmConfig: () => staged('/v1/assistant/llm-config'),
   testLlmConfig: async () => ({ ok: false, models: [], error: 'Demo mode' }),
-  setResearchPreview: async () => ({ enabled: false, notice_version: '1.0' }),
+  async setResearchPreview(
+    body: ResearchPreviewConfigRequest,
+  ): Promise<ResearchPreviewConfigResponse> {
+    demoResearchPreview = Boolean(body.enabled);
+    return {
+      enabled: demoResearchPreview,
+      notice_version: body.notice_version ?? '1.0',
+      acknowledged_at: demoResearchPreview ? new Date().toISOString() : null,
+    };
+  },
   verifyAudit: () => staged('/v1/audit/verify'),
   importArchive: async () => ({ status: 'ok' }),
   purgeAll: async () => ({ status: 'ok', deleted: {} }),

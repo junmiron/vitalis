@@ -252,17 +252,17 @@ export function DataAssistantPage() {
           <p className="mt-1 text-sm text-slate-400">{t('assistantSubtitle')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <SegmentedControl<AssistantMode>
+            ariaLabel={t('assistantTitle')}
+            value={researchPreview ? 'research_preview' : 'standard'}
+            onChange={(m) => void handleModeChange(m)}
+            options={[
+              { value: 'standard', label: t('modeStandard') },
+              { value: 'research_preview', label: `⚗ ${t('modeResearchPreview')}` },
+            ]}
+          />
           {!demoMode && (
             <>
-              <SegmentedControl<AssistantMode>
-                ariaLabel={t('assistantTitle')}
-                value={researchPreview ? 'research_preview' : 'standard'}
-                onChange={(m) => void handleModeChange(m)}
-                options={[
-                  { value: 'standard', label: t('modeStandard') },
-                  { value: 'research_preview', label: `⚗ ${t('modeResearchPreview')}` },
-                ]}
-              />
               {llmOnline !== null && (
                 <span
                   className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${
