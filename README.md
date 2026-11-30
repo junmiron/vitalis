@@ -149,9 +149,37 @@ ANNY_CACHE_DIR=<local-cache> .venv-assets/bin/python \
 
 After changing a mesh, regenerate its calibration with `scripts/calibrate_twin_glb.py`. Licences and provenance are in `LICENSES.md`.
 
+Offline body-model evaluation and the optional Studio swap route use the same Anny environment:
+
+```bash
+ANNY_CACHE_DIR=<local-cache> .venv-assets/bin/python \
+  scripts/evaluate_twin_models.py --output var/twin-model-eval
+
+ANNY_CACHE_DIR=<local-cache> .venv-assets/bin/python \
+  scripts/check_anny_studio_feasibility.py --output var/twin-studio-feasibility
+```
+
+The harness asserts circumference MAE, volume consistency, monotone sweeps and temporal stability, and writes a blind visual manifest. The feasibility check selects the `transfer_morphs` route because Anny's MakeHuman topology does not match the Studio body.
+
+The Studio morph targets are Anny-derived. Regenerate them with local Blender 5.3 (no MPFB addon needed for this step), then repeat the Blender command with `feminine` paths:
+
+```bash
+ANNY_CACHE_DIR=<local-cache> .venv-assets/bin/python \
+  scripts/build_anny_studio_deltas.py --output var/anny-studio-deltas
+
+blender -b -noaudio --python scripts/build_anny_studio_candidate.py -- \
+  --presentation masculine \
+  --input apps/web/src/assets/body-studio-masculine.glb \
+  --deltas var/anny-studio-deltas/masculine \
+  --output var/twin-studio-candidates/body-studio-masculine.glb \
+  --render-dir var/twin-studio-candidates/renders/masculine
+```
+
+The committed Studio GLBs carry the approved Anny-derived morphs on the retained MPFB shell. Assets are replaced only after explicit approval of front, side and rear renders.
+
 ### Static Vercel demo
 
-`npm run build:demo` produces a read-only static demo in `apps/web/dist`. It uses DuckDB-WASM with locally bundled WASM files and synthetic Parquet tables from `apps/web/public/demo/tables`. Precomputed API responses and staged Data Assistant answers live in `apps/web/public/demo`. Regenerate them with `python scripts/build_vercel_demo.py` whenever the synthetic data or analytics change.
+`npm run build:demo` produces a read-only static demo in `apps/web/dist-demo`, separate from the normal `apps/web/dist` build used by the API launcher. It uses DuckDB-WASM with locally bundled WASM files and synthetic Parquet tables from `apps/web/public/demo/tables`. Precomputed API responses and staged Data Assistant answers live in `apps/web/public/demo`. Regenerate them with `python scripts/build_vercel_demo.py` whenever the synthetic data or analytics change.
 
 ```bash
 python scripts/build_vercel_demo.py

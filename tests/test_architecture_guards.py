@@ -73,6 +73,44 @@ def test_no_banned_clinical_modules_in_repo() -> None:
     assert not hits, f"Banned clinical filenames found: {hits}"
 
 
+def test_no_committed_body_model_files() -> None:
+    """Licensed model files and candidate meshes stay outside the repository."""
+    excluded = {
+        ".git",
+        ".venv",
+        "node_modules",
+        "var",
+        "__pycache__",
+        "dist",
+        "dist-demo",
+        "build",
+    }
+    forbidden_suffixes = (".pkl", ".npz", ".pt", ".onnx")
+    forbidden_parts = {"model-cache", "model-candidates"}
+    hits: list[str] = []
+    for path in REPO_ROOT.rglob("*"):
+        if any(part in excluded for part in path.parts):
+            continue
+        if path.suffix.lower() in forbidden_suffixes or any(
+            part in forbidden_parts for part in path.parts
+        ):
+            hits.append(path.relative_to(REPO_ROOT).as_posix())
+    assert not hits, f"Committed model files found: {hits}"
+
+
+def test_body_targets_stays_build_time_only() -> None:
+    """Runtime modules must not import the build-time target or adapter layers."""
+    violations: list[str] = []
+    for py_file in sorted(SRC_ROOT.rglob("*.py")):
+        rel = py_file.relative_to(SRC_ROOT).as_posix()
+        if rel == "analytics/body_targets.py":
+            continue
+        for mod in _imports_in_file(py_file):
+            if mod.endswith("body_targets") or mod.startswith("twin_models"):
+                violations.append(f"{rel}: forbidden build-time import {mod!r}")
+    assert not violations, "\n".join(violations)
+
+
 def test_reference_catalog_urls_match_allowlist() -> None:
     catalog = load_reference_catalog(REPO_ROOT / "data" / "educational-references.yaml")
     assert len(catalog.entries) >= 25

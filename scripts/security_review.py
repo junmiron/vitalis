@@ -23,6 +23,7 @@ EXCLUDED_DIRS = frozenset(
         ".venv",
         "node_modules",
         "dist",
+        "dist-demo",
         "var",
         "__pycache__",
         ".pytest_cache",

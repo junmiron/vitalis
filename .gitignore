@@ -20,6 +20,14 @@ var/
 *.sqlite3
 *.log
 
+# Local body-model files and candidates (non-distributable)
+*.pkl
+*.npz
+*.pt
+*.onnx
+model-cache/
+model-candidates/
+
 # Environment secrets
 .env
 .env.*
@@ -28,6 +36,7 @@ var/
 # Frontend
 apps/web/node_modules/
 apps/web/dist/
+apps/web/dist-demo/
 npm-debug.log*
 
 # OS

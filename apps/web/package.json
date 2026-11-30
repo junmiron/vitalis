@@ -9,7 +9,7 @@
     "build": "vite build",
     "build:demo": "vite build --mode demo && node scripts/copy-demo-index.mjs",
     "preview": "vite preview",
-    "preview:demo": "vite preview --outDir dist",
+    "preview:demo": "vite preview --outDir dist-demo",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
