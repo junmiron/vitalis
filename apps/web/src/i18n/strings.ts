@@ -199,6 +199,8 @@ export const dictionaries = {
     assistantEducationalLinks: 'Educational links',
     assistantOfflineHint:
       'Local LLM server is offline: running deterministic statistical responses. Start LM Studio or Ollama on loopback for interactive AI Q&A.',
+    demoAssistantHint:
+      'Recorded demo answers come from the offline deterministic engine. Only the suggested questions are staged.',
     assistantStarter1: 'Summarize my resting heart rate and daily steps trends',
     assistantStarter2: 'Which metric pairs show the strongest statistical associations?',
     assistantStarter3: 'Where are the largest data coverage gaps in my records?',
@@ -574,6 +576,8 @@ export const dictionaries = {
     assistantEducationalLinks: 'Enlaces educativos',
     assistantOfflineHint:
       'LLM local desconectado: usando respuestas estadísticas deterministas. Inicia LM Studio u Ollama en localhost para chat interactivo.',
+    demoAssistantHint:
+      'Las respuestas grabadas de la demo vienen del motor determinista sin conexión. Solo hay respuestas preparadas para las preguntas sugeridas.',
     assistantStarter1: 'Resume las tendencias de mi frecuencia cardiaca en reposo y pasos diarios',
     assistantStarter2: '¿Qué pares de métricas muestran las asociaciones estadísticas más fuertes?',
     assistantStarter3: '¿Dónde están los mayores huecos de cobertura en mis datos?',

@@ -7,10 +7,13 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:demo": "vite build --mode demo && node scripts/copy-demo-index.mjs",
     "preview": "vite preview",
+    "preview:demo": "vite preview --outDir dist",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@duckdb/duckdb-wasm": "^1.32.0",
     "echarts": "^6.1.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

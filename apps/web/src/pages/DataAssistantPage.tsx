@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api, type AssistantChatResponse } from '../api/client';
+import { demoMode } from '../demo/config';
 import { AssistantChartCard } from '../components/AssistantChartCard';
 import { ErrorNote } from '../components/Feedback';
 import { LLMSettingsPanel } from '../components/LLMSettingsPanel';
@@ -251,38 +252,42 @@ export function DataAssistantPage() {
           <p className="mt-1 text-sm text-slate-400">{t('assistantSubtitle')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <SegmentedControl<AssistantMode>
-            ariaLabel={t('assistantTitle')}
-            value={researchPreview ? 'research_preview' : 'standard'}
-            onChange={(m) => void handleModeChange(m)}
-            options={[
-              { value: 'standard', label: t('modeStandard') },
-              { value: 'research_preview', label: `⚗ ${t('modeResearchPreview')}` },
-            ]}
-          />
-          {llmOnline !== null && (
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${
-                llmOnline
-                  ? 'border-emerald-700/60 bg-emerald-950/40 text-emerald-300'
-                  : 'border-slate-700 bg-slate-900 text-slate-300'
-              }`}
-            >
-              <span
-                aria-hidden="true"
-                className={`h-2 w-2 rounded-full ${llmOnline ? 'bg-emerald-400' : 'bg-slate-400'}`}
+          {!demoMode && (
+            <>
+              <SegmentedControl<AssistantMode>
+                ariaLabel={t('assistantTitle')}
+                value={researchPreview ? 'research_preview' : 'standard'}
+                onChange={(m) => void handleModeChange(m)}
+                options={[
+                  { value: 'standard', label: t('modeStandard') },
+                  { value: 'research_preview', label: `⚗ ${t('modeResearchPreview')}` },
+                ]}
               />
-              {llmOnline ? t('llmOnline') : t('llmOffline')}
-            </span>
+              {llmOnline !== null && (
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${
+                    llmOnline
+                      ? 'border-emerald-700/60 bg-emerald-950/40 text-emerald-300'
+                      : 'border-slate-700 bg-slate-900 text-slate-300'
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`h-2 w-2 rounded-full ${llmOnline ? 'bg-emerald-400' : 'bg-slate-400'}`}
+                  />
+                  {llmOnline ? t('llmOnline') : t('llmOffline')}
+                </span>
+              )}
+              <button
+                type="button"
+                aria-expanded={showSettings}
+                onClick={() => setShowSettings((prev) => !prev)}
+                className="rounded-lg border border-white/[0.1] bg-white/[0.03] px-2.5 py-1 text-xs text-slate-200 hover:border-sky-400/50 hover:text-white"
+              >
+                {t('llmConfigureBtn')}
+              </button>
+            </>
           )}
-          <button
-            type="button"
-            aria-expanded={showSettings}
-            onClick={() => setShowSettings((prev) => !prev)}
-            className="rounded-lg border border-white/[0.1] bg-white/[0.03] px-2.5 py-1 text-xs text-slate-200 hover:border-sky-400/50 hover:text-white"
-          >
-            {t('llmConfigureBtn')}
-          </button>
           {(researchPreview || pinnedNotes.length > 0) && (
             <button
               type="button"
@@ -342,8 +347,8 @@ export function DataAssistantPage() {
 
       {llmOnline === false && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/[0.08] bg-[#0b1120]/80 p-3 text-xs text-slate-300">
-          <span>{researchPreview ? t('rpOfflineWarn') : t('assistantOfflineHint')}</span>
-          {!showSettings && (
+          <span>{demoMode ? t('demoAssistantHint') : researchPreview ? t('rpOfflineWarn') : t('assistantOfflineHint')}</span>
+          {!demoMode && !showSettings && (
             <button
               type="button"
               onClick={() => setShowSettings(true)}

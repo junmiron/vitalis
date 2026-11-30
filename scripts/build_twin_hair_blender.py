@@ -66,7 +66,9 @@ def main() -> None:
             vertex.co.y = y + 0.004
             vertex.co.z = z + 0.003
 
-    filename = "cortu_short_messy_hair.mhclo" if parsed.style == "short" else "toigo_blunt_bob.mhclo"
+    filename = (
+        "cortu_short_messy_hair.mhclo" if parsed.style == "short" else "toigo_blunt_bob.mhclo"
+    )
     path = body.find_asset(parsed.assets_dir, filename)
     hair = HumanService.add_mhclo_asset(
         str(path),

@@ -22,6 +22,7 @@ import {
   type TwinPreset,
 } from '../components/twin/twinProfile';
 import { ErrorNote, Loading } from '../components/Feedback';
+import { demoMode } from '../demo/config';
 import { useI18n } from '../i18n/LanguageProvider';
 import type { StringKey } from '../i18n/strings';
 
@@ -291,7 +292,7 @@ export function TwinPage() {
             </div>
           )}
 
-          {(missingProfile || showProfile) && (
+          {!demoMode && (missingProfile || showProfile) && (
             <div className="space-y-2 rounded-md border border-amber-500/40 bg-amber-950/30 p-2">
               <p className="text-xs uppercase tracking-wide text-amber-200">{t('twinShapeProfile')}</p>
               <p className="text-xs text-slate-300">{t('twinShapeHint')}</p>
@@ -351,7 +352,7 @@ export function TwinPage() {
               </button>
             </div>
           )}
-          {!missingProfile && !showProfile && (
+          {!demoMode && !missingProfile && !showProfile && (
             <button
               type="button"
               onClick={() => setShowProfile(true)}

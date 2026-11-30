@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, downloadBlob } from '../api/client';
+import { demoMode } from '../demo/config';
 import { EmptyState, ErrorNote, Loading } from '../components/Feedback';
 import { useI18n } from '../i18n/LanguageProvider';
 
@@ -80,40 +81,44 @@ export function PrivacyPage() {
       )}
 
       <div className="flex flex-wrap gap-3">
-        <button
-          type="button"
-          disabled={exportBusy}
-          onClick={() => void handleDownload('/v1/export', 'vitalis-export.zip', true)}
-          className="rounded-lg bg-indigo-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
-        >
-          {exportBusy ? t('exporting') : t('exportArchive')}
-        </button>
-        <button
-          type="button"
-          disabled={exportBusy}
-          onClick={() =>
-            void handleDownload(
-              `/v1/report/summary?window_days=90&language=${lang}&format=pdf`,
-              'vitalis-statistical-summary.pdf',
-            )
-          }
-          className="rounded-lg border border-slate-700 px-3.5 py-2 text-sm text-slate-200 hover:bg-slate-800 disabled:opacity-50"
-        >
-          {t('exportPdf')}
-        </button>
-        <button
-          type="button"
-          disabled={exportBusy}
-          onClick={() =>
-            void handleDownload(
-              `/v1/report/summary?window_days=90&language=${lang}&format=html`,
-              'vitalis-statistical-summary.html',
-            )
-          }
-          className="rounded-lg border border-slate-700 px-3.5 py-2 text-sm text-slate-200 hover:bg-slate-800 disabled:opacity-50"
-        >
-          {t('exportHtml')}
-        </button>
+        {!demoMode && (
+          <>
+            <button
+              type="button"
+              disabled={exportBusy}
+              onClick={() => void handleDownload('/v1/export', 'vitalis-export.zip', true)}
+              className="rounded-lg bg-indigo-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
+            >
+              {exportBusy ? t('exporting') : t('exportArchive')}
+            </button>
+            <button
+              type="button"
+              disabled={exportBusy}
+              onClick={() =>
+                void handleDownload(
+                  `/v1/report/summary?window_days=90&language=${lang}&format=pdf`,
+                  'vitalis-statistical-summary.pdf',
+                )
+              }
+              className="rounded-lg border border-slate-700 px-3.5 py-2 text-sm text-slate-200 hover:bg-slate-800 disabled:opacity-50"
+            >
+              {t('exportPdf')}
+            </button>
+            <button
+              type="button"
+              disabled={exportBusy}
+              onClick={() =>
+                void handleDownload(
+                  `/v1/report/summary?window_days=90&language=${lang}&format=html`,
+                  'vitalis-statistical-summary.html',
+                )
+              }
+              className="rounded-lg border border-slate-700 px-3.5 py-2 text-sm text-slate-200 hover:bg-slate-800 disabled:opacity-50"
+            >
+              {t('exportHtml')}
+            </button>
+          </>
+        )}
         <button
           type="button"
           onClick={() => void handleVerify()}
@@ -132,6 +137,7 @@ export function PrivacyPage() {
         </div>
       )}
 
+      {!demoMode && (
       <section className="rounded-xl border border-red-900/50 bg-red-950/20 p-5">
         <h2 className="text-base font-semibold text-red-200">{t('purgeTitle')}</h2>
         <p id="purge-hint" className="mt-1 text-xs text-red-300">
@@ -160,6 +166,7 @@ export function PrivacyPage() {
           </button>
         </div>
       </section>
+      )}
 
       <section className="rounded-xl border border-slate-800 bg-slate-900/40 p-5">
         <h2 id="audit-log-heading" className="text-base font-medium text-white">

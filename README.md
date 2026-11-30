@@ -149,6 +149,17 @@ ANNY_CACHE_DIR=<local-cache> .venv-assets/bin/python \
 
 After changing a mesh, regenerate its calibration with `scripts/calibrate_twin_glb.py`. Licences and provenance are in `LICENSES.md`.
 
+### Static Vercel demo
+
+`npm run build:demo` produces a read-only static demo in `apps/web/dist`. It uses DuckDB-WASM with locally bundled WASM files and synthetic Parquet tables from `apps/web/public/demo/tables`. Precomputed API responses and staged Data Assistant answers live in `apps/web/public/demo`. Regenerate them with `python scripts/build_vercel_demo.py` whenever the synthetic data or analytics change.
+
+```bash
+python scripts/build_vercel_demo.py
+cd apps/web && npm run build:demo && npm run preview:demo
+```
+
+The demo stages standard-mode answers for the suggested questions only. It makes no LLM calls and sends no personal data over the network. Import, purge, export, local LLM settings and Research Preview controls are disabled.
+
 ### Repository map
 
 | Path | Purpose |
@@ -163,7 +174,9 @@ After changing a mesh, regenerate its calibration with `scripts/calibrate_twin_g
 | [`apps/web/`](apps/web) | React web application |
 | [`examples/synthetic-exports/`](examples/synthetic-exports) | Committed zero-PHI sample pack for offline end-to-end testing |
 | [`data/`](data) | Educational reference catalog, per-preset/per-presentation twin calibrations and the aggregate Anny shape-regression table |
-| [`scripts/`](scripts) | Offline Digital Twin asset, hair, regression and calibration generators (not run in CI) |
+| [`scripts/`](scripts) | Offline Digital Twin asset, hair, regression, calibration and Vercel demo generators (not run in CI) |
+| [`apps/web/public/demo/`](apps/web/public/demo) | Synthetic static demo fixtures for DuckDB-WASM and staged assistant answers |
+| [`vercel.json`](vercel.json) | Vercel static demo build configuration |
 | [`docs/`](docs) | Architecture, statistical methods, file formats, non-medical guardrails, local LLM setup, ADRs |
 
 ## Privacy and security

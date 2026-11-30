@@ -1,8 +1,12 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  define: {
+    __VITE_DEMO_MODE__: JSON.stringify(mode === 'demo'),
+  },
   assetsInclude: ['**/*.glb'],
   plugins: [react(), tailwindcss()],
   server: {
@@ -17,6 +21,9 @@ export default defineConfig({
     sourcemap: false,
     chunkSizeWarningLimit: 560,
     rollupOptions: {
+      input: mode === 'demo'
+        ? { index: fileURLToPath(new URL('./demo.html', import.meta.url)) }
+        : undefined,
       output: {
         manualChunks: {
           'react-vendor': ['react', 'react-dom', 'react-router-dom'],
@@ -28,4 +35,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));

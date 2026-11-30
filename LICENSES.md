@@ -38,6 +38,9 @@ Calibration files `data/twin-calibration-<preset>-<presentation>.json` contain v
 | `echarts` | see `apps/web/package-lock.json` | Apache-2.0 |
 | `react`, `react-dom` | see `apps/web/package-lock.json` | MIT |
 | `react-router-dom` | see `apps/web/package-lock.json` | MIT |
+| `@duckdb/duckdb-wasm` (Vercel demo build only) | 1.32.0 | MIT |
+
+The static Vercel demo bundles DuckDB-WASM locally; no CDN or external asset host is used. Its fixtures come from the zero-PHI synthetic generator and are covered by the same non-medical notices as the local app.
 
 Build-time type declarations: `@types/three` 0.187.0 (MIT).
 

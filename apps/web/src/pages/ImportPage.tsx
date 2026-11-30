@@ -4,6 +4,7 @@ import { api, type ConnectorInfo, type ImportResponse, type MetricBrief } from '
 import { EmptyState, ErrorNote, Loading, formatMetricLabel } from '../components/Feedback';
 import { useI18n } from '../i18n/LanguageProvider';
 import { loadDemoWithConfirmation } from '../demo';
+import { demoMode } from '../demo/config';
 
 function localDatetimeValue(): string {
   const now = new Date();
@@ -125,6 +126,17 @@ export function ImportPage() {
     } finally {
       setBusySource(null);
     }
+  }
+
+  if (demoMode) {
+    return (
+      <div className="space-y-4">
+        <h1 className="text-2xl font-semibold text-white">{t('importTitle')}</h1>
+        <div className="rounded-xl border border-slate-800 bg-slate-900/40 p-5 text-sm text-slate-300">
+          This public demo is read-only and uses synthetic data. Local file imports and demo reloads are disabled.
+        </div>
+      </div>
+    );
   }
 
   if (loading && connectors.length === 0) return <Loading label={t('loading')} />;

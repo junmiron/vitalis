@@ -179,7 +179,7 @@ export interface TwinShapeQuery {
   hip_cm?: number;
 }
 
-export const api = {
+const nativeApi = {
   async healthz(signal?: AbortSignal): Promise<HealthResponse> {
     const res = await request<HealthResponse>('/v1/healthz', { signal });
     if (res.csrf_token) cachedCsrf = res.csrf_token;
@@ -396,3 +396,11 @@ export const api = {
       true,
     ),
 };
+
+export const api = new Proxy(nativeApi, {
+  get(target, prop, receiver) {
+    const override = typeof window === 'undefined' ? undefined : window.__VITALIS_DEMO_API__;
+    if (override && typeof prop === 'string' && prop in override) return override[prop];
+    return Reflect.get(target, prop, receiver);
+  },
+}) as typeof nativeApi;

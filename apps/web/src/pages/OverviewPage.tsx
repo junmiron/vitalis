@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, type MetricBrief, type OverviewResponse, type SummaryEnvelope } from '../api/client';
+import { demoMode } from '../demo/config';
 import { EmptyState, ErrorNote, Loading, formatMetricLabel } from '../components/Feedback';
 import { useI18n } from '../i18n/LanguageProvider';
 import { formatNumber } from '../lib/format';
@@ -120,14 +121,16 @@ export function OverviewPage() {
           <p className="mt-1 text-sm text-slate-400">{t('overviewSubtitle')}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            disabled={demoBusy}
-            onClick={() => void handleDemo()}
-            className="rounded-lg bg-emerald-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
-          >
-            {demoBusy ? t('loadingDemo') : t('loadDemoBtn')}
-          </button>
+          {!demoMode && (
+            <button
+              type="button"
+              disabled={demoBusy}
+              onClick={() => void handleDemo()}
+              className="rounded-lg bg-emerald-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
+            >
+              {demoBusy ? t('loadingDemo') : t('loadDemoBtn')}
+            </button>
+          )}
           <button
             type="button"
             disabled={refreshBusy}
@@ -263,12 +266,14 @@ export function OverviewPage() {
                 >
                   {t('explainSimplyBtn')}
                 </button>
-                <Link
-                  to="/assistant?settings=1"
-                  className="rounded-lg border border-white/[0.1] bg-white/[0.03] px-3 py-2 text-xs font-medium text-slate-300 hover:border-sky-400/40 hover:text-white"
-                >
-                  {t('llmConfigureBtn')}
-                </Link>
+                {!demoMode && (
+                  <Link
+                    to="/assistant?settings=1"
+                    className="rounded-lg border border-white/[0.1] bg-white/[0.03] px-3 py-2 text-xs font-medium text-slate-300 hover:border-sky-400/40 hover:text-white"
+                  >
+                    {t('llmConfigureBtn')}
+                  </Link>
+                )}
               </div>
             </div>
             {summaryEnv && (
