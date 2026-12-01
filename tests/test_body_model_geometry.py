@@ -94,34 +94,30 @@ def test_waist_slider_drives_only_the_waist_taper() -> None:
         assert broad.morphs[name] == narrow.morphs[name], name
 
 
-def test_chest_signal_is_bounded_and_presentation_ordered() -> None:
+def test_chest_signal_is_bounded() -> None:
     coefficients = REGRESSION.by_sex["masculine"]
-    subject = _subject(chest_cm=120.0, waist_cm=REFERENCE.waist_cm)
-    for factor in (1.10, 1.12):
-        _, chest_signal, _ = tape_signals(
+    assert coefficients.chest_reference > 0
+    for chest_cm in (60.0, 120.0, 240.0):
+        subject = _subject(chest_cm=chest_cm, waist_cm=REFERENCE.waist_cm)
+        _, chest_signal = tape_signals(
             subject,
             coefficients,
             scale=1.0,
             waist_reference_cm=REFERENCE.waist_cm,
-            chest_reference_factor=factor,
         )
         assert -1.0 <= chest_signal <= 1.0
-    _, masculine, _ = tape_signals(
-        subject,
+    # chest reference is `coefficients.chest_reference`; no per-presentation factor.
+    subject = _subject(chest_cm=120.0, waist_cm=REFERENCE.waist_cm)
+    _, at_ref = tape_signals(
+        subject, coefficients, scale=1.0, waist_reference_cm=REFERENCE.waist_cm
+    )
+    _, higher = tape_signals(
+        _subject(chest_cm=120.0, waist_cm=REFERENCE.waist_cm + 5.0),
         coefficients,
         scale=1.0,
         waist_reference_cm=REFERENCE.waist_cm,
-        chest_reference_factor=1.12,
     )
-    _, feminine, _ = tape_signals(
-        subject,
-        coefficients,
-        scale=1.0,
-        waist_reference_cm=REFERENCE.waist_cm,
-        chest_reference_factor=1.10,
-    )
-    # A smaller chest reference leaves more headroom, so the feminine factor reads higher.
-    assert feminine >= masculine
+    assert higher == at_ref  # waist no longer shifts chest reference
 
 
 def test_chest_cm_drives_fat_trunk() -> None:
@@ -136,6 +132,20 @@ def test_chest_cm_drives_fat_trunk() -> None:
     coefficients = REGRESSION.by_sex["masculine"]
     assert coefficients.chest_cm_per_unit > 0
     assert coefficients.chest_reference > 0
+
+
+def test_hip_and_chest_signals_do_not_require_waist() -> None:
+    coefficients = REGRESSION.by_sex["masculine"]
+    no_waist = _subject(waist_cm=None, hip_cm=110.0, chest_cm=110.0)
+    without_waist = tape_signals(
+        no_waist,
+        coefficients,
+        scale=1.0,
+        waist_reference_cm=REFERENCE.waist_cm,
+    )
+    assert without_waist[0] != 0.0  # hip_signal
+    assert without_waist[1] != 0.0  # chest_signal
+    assert len(without_waist) == 2  # no waist_signal; waist applies via waist_taper
 
 
 def test_age_offset_is_bounded_monotonic_and_anchored() -> None:

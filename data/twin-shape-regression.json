@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "fixture": false,
-  "provenance": "Aggregate coefficients only: synthetic Anny 0.6.2 phenotype sweeps (topology=makehuman), muscle and stomach-tone sweeps, a hip-scale-horiz-incr sweep for hip_reference_cm/hip_cm_per_unit, and public MakeHuman/WHO priors. chest_reference is the reference waist; chest_cm_per_unit is fixed at 15.0. No personal data, no patient baselines and no model files are stored here.",
+  "provenance": "Aggregate coefficients only: synthetic Anny 0.6.2 phenotype sweeps (topology=makehuman), muscle and stomach-tone sweeps, a hip-scale-horiz-incr sweep for hip_reference_cm/hip_cm_per_unit, and public MakeHuman/WHO priors. chest_reference is the measured chest circumference (0.67-height band); chest_cm_per_unit is fixed at 15.0. No personal data, no patient baselines and no model files are stored here.",
   "by_sex": {
     "masculine": {
       "fat_base": {
@@ -86,7 +86,7 @@
       },
       "hip_reference_cm": 89.4199,
       "hip_cm_per_unit": 12.6381,
-      "chest_reference": 78.4839,
+      "chest_reference": 80.762,
       "chest_cm_per_unit": 15.0
     },
     "feminine": {
@@ -172,7 +172,7 @@
       },
       "hip_reference_cm": 88.1636,
       "hip_cm_per_unit": 12.9504,
-      "chest_reference": 75.5953,
+      "chest_reference": 133.5069,
       "chest_cm_per_unit": 15.0
     }
   }

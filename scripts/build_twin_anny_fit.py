@@ -179,7 +179,7 @@ def build() -> dict:
             "muscle_tone": muscle_tone,
             "hip_reference_cm": round(reference["hip"] * 100.0, 4),
             "hip_cm_per_unit": round((wide_hip["hip"] - reference["hip"]) * 100.0, 4),
-            "chest_reference": round(reference["waist"] * 100.0, 4),
+            "chest_reference": round(reference["chest"] * 100.0, 4),
             "chest_cm_per_unit": 15.0,
         }
     return {
@@ -189,8 +189,8 @@ def build() -> dict:
             "Aggregate coefficients only: synthetic Anny 0.6.2 phenotype sweeps "
             "(topology=makehuman), muscle and stomach-tone sweeps, a "
             "hip-scale-horiz-incr sweep for hip_reference_cm/hip_cm_per_unit, "
-            "and public MakeHuman/WHO priors. chest_reference is the reference "
-            "waist; chest_cm_per_unit is fixed at 15.0. No personal data, "
+            "and public MakeHuman/WHO priors. chest_reference is the measured chest "
+            "circumference (0.67-height band); chest_cm_per_unit is fixed at 15.0. No personal data, "
             "no patient baselines and no model files are stored here."
         ),
         "by_sex": table,

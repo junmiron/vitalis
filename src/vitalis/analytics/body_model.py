@@ -353,61 +353,51 @@ def tape_signals(
     *,
     scale: float,
     waist_reference_cm: float,
-    chest_reference_factor: float,
-) -> tuple[float, float, float]:
-    """Arm C: bounded dimensionless hip, chest and waist signals from entered circumferences.
+) -> tuple[float, float]:
+    """Arm C: bounded dimensionless hip and chest signals from entered circumferences.
 
-    Returns (hip_signal, chest_signal, waist_signal) all in [-1, 1].
+    Returns (hip_signal, chest_signal) all in [-1, 1]. Waist applies via
+    waist_taper, not a separate signal.
     """
     hip_signal = 0.0
-    if subject.hip_cm and subject.waist_cm and subject.waist_cm > 0:
+    if subject.hip_cm and subject.hip_cm > 0:
         hip_signal = min(
             1.0,
             max(-1.0, (subject.hip_cm / scale - coefficients.hip_reference_cm) / 20.0),
         )
     chest_signal = 0.0
-    waist_signal = 0.0
-    if subject.chest_cm and subject.waist_cm and subject.waist_cm > 0:
-        chest_base = (
+    if subject.chest_cm and subject.chest_cm > 0:
+        chest_ref = (
             coefficients.chest_reference if coefficients.chest_reference > 0 else waist_reference_cm
         )
-        chest_ref = chest_base * chest_reference_factor
         chest_per_unit = coefficients.chest_cm_per_unit or 15.0
         chest_signal = min(
             1.0,
             max(-1.0, (subject.chest_cm / scale - chest_ref) / chest_per_unit),
         )
-    if subject.waist_cm and subject.waist_cm > 0:
-        waist_signal = min(
-            1.0,
-            max(-1.0, (subject.waist_cm / scale - waist_reference_cm) / 15.0),
-        )
-    return hip_signal, chest_signal, waist_signal
+    return hip_signal, chest_signal
 
 
 def adjusted_fractions(
     subject: TwinInput,
     calibration: TwinCalibration,
     regression: TwinShapeRegression | None,
-    *,
-    chest_reference_factor: float = 1.12,
 ) -> tuple[dict[str, float], dict[str, float]]:
     """Apply Anny-derived sex/age/hip/tone coefficients as a mass-conserving partition.
 
-    The chest_reference_factor defaults to 1.12 (masculine); callers passing
-    feminine presentation should supply 1.10 explicitly.
+    The chest signal uses `coefficients.chest_reference` (measured chest);
+    no per-presentation chest reference factor is applied.
     """
     if regression is None or subject.sex not in regression.by_sex:
         return dict(calibration.fat_fractions), dict(calibration.muscle_fractions)
     coefficients = regression.by_sex[subject.sex]
     scale = subject.height_cm / calibration.reference.height_cm
     waist_reference_cm = calibration.reference.waist_cm
-    hip_signal, chest_signal, waist_signal = tape_signals(
+    hip_signal, chest_signal = tape_signals(
         subject,
         coefficients,
         scale=scale,
         waist_reference_cm=waist_reference_cm,
-        chest_reference_factor=chest_reference_factor,
     )
     age_delta = age_offset(subject.age_years)
     muscle_signal = 0.0
@@ -477,21 +467,17 @@ def solve_morphs(
     normalised_volume = scale**3
     fat_delta = subject.fat_mass_kg / normalised_volume - reference.fat_mass_kg
     muscle_delta = subject.muscle_kg / normalised_volume - reference.muscle_kg
-    chest_ref = 1.12 if presentation == "masculine" else 1.10
-    fat_fractions, muscle_fractions = adjusted_fractions(
-        subject, calibration, regression, chest_reference_factor=chest_ref
-    )
+    fat_fractions, muscle_fractions = adjusted_fractions(subject, calibration, regression)
     coefficients = regression.by_sex.get(subject.sex) if regression else None
-    hip_signal, chest_signal, waist_signal = (
+    hip_signal, _ = (
         tape_signals(
             subject,
             coefficients,
             scale=scale,
             waist_reference_cm=reference.waist_cm,
-            chest_reference_factor=chest_ref,
         )
         if coefficients is not None
-        else (0.0, 0.0, 0.0)
+        else (0.0, 0.0)
     )
 
     morphs: dict[str, float] = {}
