@@ -2,7 +2,7 @@
 
 The script runs the existing demo loader and analytics in-process, then writes:
   apps/web/public/demo/responses.json   precomputed API responses
-  apps/web/public/demo/assistant.json    staged standard-mode answers
+  apps/web/public/demo/assistant.json    staged answers (standard + preserved research-preview)
   apps/web/public/demo/tables/*.parquet  canonical tables for DuckDB-WASM
 
 No live service, personal data or LLM is involved.
@@ -144,13 +144,31 @@ def main() -> None:
             cursor = store.cursor()
             for table in ("obs_numeric", "metric", "source_precedence"):
                 target = (TABLES / f"{table}.parquet").as_posix()
-                cursor.execute(f"COPY {table} TO '{target}' (FORMAT PARQUET)")
+                cursor.execute(
+                    f"COPY (SELECT * FROM {table} ORDER BY ALL) TO '{target}' (FORMAT PARQUET)"
+                )
 
     (PUBLIC / "responses.json").write_text(
         json.dumps(responses, separators=(",", ":")), encoding="utf-8"
     )
+    # Preserve committed research-preview staged answers; this builder emits standard-mode only.
+    preserved_research = {}
+    existing_assistant = PUBLIC / "assistant.json"
+    if existing_assistant.exists():
+        try:
+            current = json.loads(existing_assistant.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            current = {}
+        preserved_research = {
+            key: value
+            for key, value in current.items()
+            if isinstance(value, dict)
+            and isinstance(value.get("response"), dict)
+            and value["response"].get("research_preview") is True
+        }
+    merged = {**preserved_research, **staged}
     (PUBLIC / "assistant.json").write_text(
-        json.dumps(staged, separators=(",", ":")), encoding="utf-8"
+        json.dumps(merged, separators=(",", ":")), encoding="utf-8"
     )
     print(f"wrote {PUBLIC / 'responses.json'} ({len(responses)} responses)")
     print(f"wrote {PUBLIC / 'assistant.json'} ({len(staged)} staged answers)")

@@ -187,8 +187,10 @@ def build() -> dict:
         "fixture": False,
         "provenance": (
             "Aggregate coefficients only: synthetic Anny 0.6.2 phenotype sweeps "
-            "(topology=makehuman), muscle and stomach-tone sweeps, plus public "
-            "MakeHuman/WHO priors. No personal data, "
+            "(topology=makehuman), muscle and stomach-tone sweeps, a "
+            "hip-scale-horiz-incr sweep for hip_reference_cm/hip_cm_per_unit, "
+            "and public MakeHuman/WHO priors. chest_reference is the reference "
+            "waist; chest_cm_per_unit is fixed at 15.0. No personal data, "
             "no patient baselines and no model files are stored here."
         ),
         "by_sex": table,

@@ -28,5 +28,17 @@ def test_staged_answers_are_complete_and_labelled() -> None:
         assert response["answer"]
         assert response["reliability_warning"]
         assert response["medical_disclaimer"]
-        assert response["mode"] == "deterministic"
-        assert response["research_preview"] is False
+        assert isinstance(response["research_preview"], bool)
+        if response["research_preview"]:
+            assert response["mode"] == "research_preview"
+            payload = response["research_preview_payload"]
+            assert payload
+            assert payload["observed_summary"]
+            assert payload["preview_notice"]
+            assert payload["reliability_warning"]
+            assert payload["medical_disclaimer"]
+            assert response["preview_notice"]
+            assert response["compliance_audit"]
+        else:
+            assert response["mode"] == "deterministic"
+            assert response["research_preview_payload"] is None
