@@ -26,7 +26,7 @@ class Settings(BaseSettings):
     )
 
     # Optional local OpenAI-compatible inference host (strictly loopback)
-    lms_base_url: str = "http://127.0.0.1:1234/v1"
+    lms_base_url: str = "http://127.0.0.1:9379/v1"
     lms_api_key: str | None = None
     lms_timeout_s: float = 120.0
 

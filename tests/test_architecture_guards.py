@@ -60,6 +60,18 @@ def test_analytics_never_imports_api_or_llm() -> None:
     assert not violations, "\n".join(violations)
 
 
+def test_importers_and_canonical_never_import_llm() -> None:
+    """Layering invariant: `importers` and `canonical` stay decoupled from `vitalis.llm`."""
+    violations: list[str] = []
+    for layer in ("importers", "canonical"):
+        for py_file in sorted((SRC_ROOT / layer).rglob("*.py")):
+            rel = py_file.relative_to(SRC_ROOT).as_posix()
+            for mod in _imports_in_file(py_file):
+                if mod == "vitalis.llm" or mod.startswith("vitalis.llm."):
+                    violations.append(f"{rel}: forbidden llm import {mod!r}")
+    assert not violations, "\n".join(violations)
+
+
 def test_no_banned_clinical_modules_in_repo() -> None:
     excluded = {".git", ".venv", "node_modules", "var", "__pycache__"}
     hits: list[str] = []
@@ -85,7 +97,7 @@ def test_no_committed_body_model_files() -> None:
         "dist-demo",
         "build",
     }
-    forbidden_suffixes = (".pkl", ".npz", ".pt", ".onnx")
+    forbidden_suffixes = (".pkl", ".npz", ".pt", ".onnx", ".litertlm", ".task", ".gguf")
     forbidden_parts = {"model-cache", "model-candidates"}
     hits: list[str] = []
     for path in REPO_ROOT.rglob("*"):

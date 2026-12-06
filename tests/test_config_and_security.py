@@ -173,3 +173,137 @@ def test_purge_all_clears_all_user_tables() -> None:
             assert count == 0
         # Tamper-evident audit log remains intact across user data purge
         assert store.verify_audit_chain().ok is True
+
+
+def test_export_subpath_requires_csrf(tmp_path: Path) -> None:
+    from fastapi import HTTPException
+    from starlette.requests import Request
+
+    from vitalis.api.security import verify_request_origin_and_auth
+
+    settings = Settings(
+        _env_file=None,
+        data_dir=tmp_path,
+        db_path=tmp_path / "sec_sub.duckdb",
+    )
+    app = create_app(settings)
+    with TestClient(app) as client:
+        csrf = client.get("/v1/healthz").json()["csrf_token"]
+        base_scope = {
+            "type": "http",
+            "method": "GET",
+            "path": "/v1/export/subpath",
+            "app": app,
+            "scheme": "http",
+            "server": ("127.0.0.1", 8777),
+            "client": ("127.0.0.1", 54321),
+        }
+        req_no_csrf = Request({**base_scope, "headers": [(b"host", b"127.0.0.1:8777")]})
+        with pytest.raises(HTTPException) as exc_info:
+            verify_request_origin_and_auth(req_no_csrf)
+        assert exc_info.value.status_code == 403
+        assert exc_info.value.detail["code"] == "csrf_required"
+
+        req_with_csrf = Request(
+            {
+                **base_scope,
+                "headers": [
+                    (b"host", b"127.0.0.1:8777"),
+                    (b"x-vitalis-csrf", csrf.encode("ascii")),
+                ],
+            }
+        )
+        verify_request_origin_and_auth(req_with_csrf)
+
+
+@pytest.mark.asyncio
+async def test_llm_precedence_v2_yaml_and_vision_temp_pinning(tmp_path: Path) -> None:
+    from vitalis.api.state import build_state
+    from vitalis.llm.routing import load_model_router
+
+    # 1. Backward compatibility with schema_version: 2 YAML
+    v2_yaml = tmp_path / "models_v2.yaml"
+    v2_yaml.write_text(
+        "schema_version: 2\n"
+        "server:\n"
+        "  base_url: http://127.0.0.1:1234/v1\n"
+        "roles:\n"
+        "  chat:\n"
+        "    model: custom-v2\n"
+        "    temperature: 0.2\n",
+        encoding="utf-8",
+    )
+    v2_router = load_model_router(v2_yaml)
+    assert v2_router.base_url == "http://127.0.0.1:1234/v1"
+    assert v2_router.get("chat").model == "custom-v2"
+
+    # 2. Precedence: models.yaml > default, explicit lms_base_url > models.yaml, llm_settings.json > all
+    state_yaml = build_state(
+        Settings(
+            _env_file=None,
+            data_dir=tmp_path / "s1",
+            models_config=v2_yaml,
+        )
+    )
+    try:
+        assert state_yaml.router.base_url == "http://127.0.0.1:1234/v1"
+        assert state_yaml.gateway is not None
+        assert state_yaml.gateway.base_url == "http://127.0.0.1:1234/v1"
+    finally:
+        await state_yaml.aclose()
+
+    state_env = build_state(
+        Settings(
+            _env_file=None,
+            data_dir=tmp_path / "s2",
+            models_config=v2_yaml,
+            lms_base_url="http://127.0.0.1:11434/v1",
+        )
+    )
+    try:
+        assert state_env.router.base_url == "http://127.0.0.1:11434/v1"
+        await state_env.update_llm_config(
+            base_url="http://127.0.0.1:9379/v1",
+            model="medgemma-2-e4b-it",
+            temperature=0.35,
+            top_p=0.9,
+            top_k=40,
+            max_tokens=1536,
+        )
+        assert state_env.router.get("chat").temperature == 0.35
+        assert state_env.router.get("synthesis").temperature == 0.35
+        assert state_env.router.get("vision").temperature == 0.0
+        assert state_env.router.get("vision").model == "medgemma-2-e4b-it"
+    finally:
+        await state_env.aclose()
+
+    # Reload from persisted llm_settings.json overrides explicit Settings.lms_base_url
+    state_reloaded = build_state(
+        Settings(
+            _env_file=None,
+            data_dir=tmp_path / "s2",
+            models_config=v2_yaml,
+            lms_base_url="http://127.0.0.1:11434/v1",
+        )
+    )
+    try:
+        assert state_reloaded.router.base_url == "http://127.0.0.1:9379/v1"
+        assert state_reloaded.router.get("vision").temperature == 0.0
+    finally:
+        await state_reloaded.aclose()
+
+
+def test_export_fhir_requires_csrf_and_returns_fhir_json(tmp_path: Path) -> None:
+    settings = Settings(_env_file=None, data_dir=tmp_path, db_path=tmp_path / "fhir_sec.duckdb")
+    app = create_app(settings)
+    with TestClient(app) as client:
+        assert client.get("/v1/export/fhir").status_code == 403
+        csrf = client.get("/v1/healthz").json()["csrf_token"]
+        client.post("/v1/imports/demo", headers={"X-Vitalis-CSRF": csrf})
+        res = client.get("/v1/export/fhir", headers={"X-Vitalis-CSRF": csrf})
+        assert res.status_code == 200
+        assert res.headers["content-type"].startswith("application/fhir+json")
+        payload = res.json()
+        assert payload["resourceType"] == "Bundle"
+        assert payload["type"] == "collection"
+        assert payload["entry"]

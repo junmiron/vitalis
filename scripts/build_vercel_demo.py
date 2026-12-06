@@ -91,18 +91,19 @@ def main() -> None:
                     get(f"/v1/references/{topic}?language={lang}")
 
             for days in WINDOWS:
-                post(
-                    "/v1/assistant/summarize",
-                    {"window_days": days, "language": "en"},
-                    key=f"/v1/assistant/summarize?window_days={days}&language=en",
-                )
+                for lang in ("en", "es"):
+                    for plain in (False, True):
+                        suffix = "&plain_language=true" if plain else ""
+                        post(
+                            "/v1/assistant/summarize",
+                            {"window_days": days, "language": lang, "plain_language": plain},
+                            key=f"/v1/assistant/summarize?window_days={days}&language={lang}{suffix}",
+                        )
                 get(f"/v1/analytics/overview?window_days={days}")
                 get(f"/v1/analytics/quality?window_days={days}")
                 get(f"/v1/analytics/outliers?window_days={days}")
                 get(f"/v1/analytics/correlations?window_days={days}")
                 get(f"/v1/analytics/change-points?window_days={days}")
-                if days in (90, 180):
-                    get(f"/v1/analytics/correlations?window_days={days}")
 
             metrics = responses["/v1/catalog/metrics"]
             for metric in metrics:
@@ -110,7 +111,7 @@ def main() -> None:
                 for days in (30, 60, 90, 180, 365):
                     get(f"/v1/analytics/series/{metric_id}?window_days={days}")
                     get(f"/v1/analytics/trends/{metric_id}?window_days={days}")
-                    get(f"/v1/analytics/compare?metric_id={metric_id}&days=30")
+                get(f"/v1/analytics/compare?metric_id={metric_id}&days=30")
                 get(f"/v1/references/{metric_id}?language=en", allow_missing=True)
                 get(f"/v1/references/{metric_id}?language=es", allow_missing=True)
 
@@ -142,7 +143,13 @@ def main() -> None:
 
             store = client.app.state.vitalis.store
             cursor = store.cursor()
-            for table in ("obs_numeric", "metric", "source_precedence"):
+            for table in (
+                "obs_numeric",
+                "metric",
+                "source_precedence",
+                "lab_observation",
+                "lab_panel",
+            ):
                 target = (TABLES / f"{table}.parquet").as_posix()
                 cursor.execute(
                     f"COPY (SELECT * FROM {table} ORDER BY ALL) TO '{target}' (FORMAT PARQUET)"

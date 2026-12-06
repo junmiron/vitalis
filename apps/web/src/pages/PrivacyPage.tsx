@@ -94,6 +94,14 @@ export function PrivacyPage() {
             <button
               type="button"
               disabled={exportBusy}
+              onClick={() => void handleDownload('/v1/export/fhir', 'vitalis-fhir-r4.json', true)}
+              className="rounded-lg border border-sky-700/70 px-3.5 py-2 text-sm text-sky-200 hover:bg-sky-950/40 disabled:opacity-50"
+            >
+              {t('exportFhirBtn')}
+            </button>
+            <button
+              type="button"
+              disabled={exportBusy}
               onClick={() =>
                 void handleDownload(
                   `/v1/report/summary?window_days=90&language=${lang}&format=pdf`,

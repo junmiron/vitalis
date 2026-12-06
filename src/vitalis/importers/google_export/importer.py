@@ -270,9 +270,12 @@ class GoogleExportImporter:
             if raw_val is None and isinstance(item.get("fitValue"), list) and item["fitValue"]:
                 first_fv = item["fitValue"][0]
                 if isinstance(first_fv, dict):
-                    raw_val = first_fv.get("value", {}).get("fpVal") or first_fv.get(
-                        "value", {}
-                    ).get("intVal")
+                    fv_map = first_fv.get("value", {})
+                    raw_val = (
+                        fv_map.get("fpVal")
+                        if fv_map.get("fpVal") is not None
+                        else fv_map.get("intVal")
+                    )
             try:
                 num = float(raw_val)
             except (TypeError, ValueError):

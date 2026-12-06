@@ -52,3 +52,5 @@ flowchart TD
 - `POST /v1/imports/demo` always generates a fresh zero-PHI pack in a temporary directory. A body of `{reset:true, confirm:"DELETE ALL DATA"}` purges local user data before loading; an `Idempotency-Key` makes retry safe and its records live outside `USER_DATA_TABLES` so purge cannot erase them. An operation lock serializes concurrent demo/reset runs.
 
 Regional splits and morph deltas are fixed visualisation heuristics, not measurements. The twin is not a medical image, diagnosis or health assessment. `lab_observation` rows are outside the v1 input set.
+
+See [docs/digital-twin-status.md](digital-twin-status.md) for the full completed + pending Digital Twin status list.

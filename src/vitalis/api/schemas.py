@@ -190,6 +190,7 @@ class LabUploadResponse(BaseModel):
     reported_at: datetime | None = None
     queued: int
     warnings: list[str] = Field(default_factory=list)
+    extraction_method: Literal["pymupdf_table", "medgemma2_vision"] = "pymupdf_table"
 
 
 class LabResolveRequest(BaseModel):
@@ -244,12 +245,28 @@ class LiteratureCardOut(BaseModel):
     sources: list[dict[str, str]] = Field(default_factory=list)
 
 
+class PhaStageTraceOut(BaseModel):
+    stage: Literal[
+        "orchestrator",
+        "data_science",
+        "domain_expert",
+        "reflective_companion",
+        "reflection",
+    ]
+    mode: Literal["deterministic", "llm"]
+    summary: str
+    duration_ms: int = 0
+
+
 class ResearchPreviewPayload(BaseModel):
     observed_summary: str
     observed_evidence_ids: list[str] = Field(default_factory=list)
     hypotheses: list[HypothesisCardOut] = Field(default_factory=list)
     literature_cards: list[LiteratureCardOut] = Field(default_factory=list)
+    reflective_notes: list[str] = Field(default_factory=list)
+    data_quality_notes: list[str] = Field(default_factory=list)
     questions_for_professional: list[str] = Field(default_factory=list)
+    stage_traces: list[PhaStageTraceOut] = Field(default_factory=list)
     preview_notice: str
     reliability_warning: str
     medical_disclaimer: str
@@ -294,6 +311,7 @@ class AssistantChatResponse(BaseModel):
     reference_topics: list[str] = Field(default_factory=list)
     references: list[dict[str, Any]] = Field(default_factory=list)
     tool_traces: list[dict[str, Any]] = Field(default_factory=list)
+    stage_traces: list[PhaStageTraceOut] = Field(default_factory=list)
     charts: list[AssistantChart] = Field(default_factory=list)
     reliability_warning: str
     medical_disclaimer: str
@@ -304,6 +322,7 @@ class AssistantChatResponse(BaseModel):
         "refusal",
         "experimental_unavailable",
         "experimental_blocked",
+        "research_preview",
     ]
     model_id: str
     research_preview: bool = False
@@ -320,7 +339,7 @@ class LLMConfigResponse(BaseModel):
     temperature: float = 0.15
     top_p: float = 0.9
     top_k: int = 40
-    max_tokens: int = 1400
+    max_tokens: int = 1536
     auto_fallback_to_first_loaded: bool = True
 
 
@@ -330,7 +349,7 @@ class LLMConfigUpdateRequest(BaseModel):
     temperature: float = Field(default=0.15, ge=0.0, le=2.0)
     top_p: float = Field(default=0.9, ge=0.05, le=1.0)
     top_k: int = Field(default=40, ge=0, le=200)
-    max_tokens: int = Field(default=1400, ge=128, le=8192)
+    max_tokens: int = Field(default=1536, ge=128, le=8192)
     auto_fallback_to_first_loaded: bool = True
 
 

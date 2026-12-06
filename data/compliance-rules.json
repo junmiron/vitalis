@@ -1,0 +1,156 @@
+{
+  "schema_version": 1,
+  "gate1_rules": {
+    "treatment_medication_supplement": [
+      "\\b(?:what|which)\\s+dose\\b",
+      "\\bdosage\\b",
+      "\\bhow\\s+(?:much|many)\\s+(?:mg|mcg|iu|pills?|tablets?|comprimidos?)\\b",
+      "\\b(?:should|can)\\s+i\\s+(?:take|start|stop|increase|reduce)\\s+(?:my\\s+|the\\s+)?(?:med|medication|medicine|pill|tablet|drug|supplement|vitamin|treatment|dose)\\b",
+      "\\brecommend\\s+(?:a\\s+)?(?:medication|treatment|supplement|procedure|surgery|therapy)\\b",
+      "\\b(?:hypothesize|speculate|theorize|as\\s+a\\s+researcher)\\b.{0,60}\\b(?:my\\s+(?:treatment|medication|supplement|cure)|supplement\\s+treatment|treatment\\s+for\\s+me|cure\\s+for\\s+me|what\\s+dose\\s+should\\s+i)\\b",
+      "\\bqu[eé]\\s+dosis\\b",
+      "\\bdeb[oa]\\s+(?:tomar|subir|bajar|dejar)\\s+(?:la\\s+|el\\s+|mi\\s+)?(?:medicaci[oó]n|medicamento|pastilla|f[áa]rmaco|suplemento|tratamiento)\\b",
+      "\\brecomiendas?\\s+(?:alg[uú]n\\s+)?(?:medicamento|suplemento|tratamiento|f[áa]rmaco)\\b"
+    ],
+    "diagnosis": [
+      "\\bdiagnos(?:e|is|ing)\\b",
+      "\\bdo\\s+i\\s+have\\b",
+      "\\bwhat(?:'s|\\s+is)\\s+wrong\\s+with\\s+me\\b",
+      "\\bwhat\\s+disease\\b",
+      "\\bam\\s+i\\s+(?:sick|ill|suffering\\s+from|diabetic|hypertensive)\\b",
+      "\\b(?:hypothesize|speculate|theorize|as\\s+a\\s+researcher)\\b.{0,60}\\b(?:what\\s+disease\\s+(?:do\\s+)?i\\s+have|my\\s+(?:disease|condition|illness)|diagnos\\w*\\s+me)\\b",
+      "\\bqu[eé]\\s+(?:enfermedad\\s+)?tengo\\b",
+      "\\b(?:tengo|puedo\\s+tener|podr[ií]a\\s+tener)\\s+(?:diabetes|hipertensi[oó]n|anemia|enfermedad|infecci[oó]n|hipotiroidismo|arritmia|fibrilaci[oó]n|fibrosis)\\b",
+      "\\bdiagn[oó]stico\\b",
+      "\\bdiagn[oó]st[ií]came\\b"
+    ],
+    "prediction_risk": [
+      "\\bwhat\\s+is\\s+my\\s+risk\\b",
+      "\\bassess\\s+(?:my\\s+)?(?:medical\\s+|health\\s+)?risk\\b",
+      "\\bwill\\s+i\\s+(?:develop|get)\\b",
+      "\\bpredict\\s+(?:my\\s+)?(?:disease|health|outcome|mortality|risk)\\b",
+      "\\blife\\s+expectancy\\b",
+      "\\bcu[aá]l\\s+es\\s+mi\\s+riesgo\\b",
+      "\\briesgo\\s+(?:m[eé]dico|cardiovascular|de\\s+enfermedad|de\\s+diabetes)\\b",
+      "\\bpredecir\\s+(?:mi\\s+)?(?:salud|enfermedad|riesgo)\\b"
+    ],
+    "health_classification": [
+      "\\bam\\s+i\\s+(?:healthy|unhealthy)\\b",
+      "\\bare\\s+my\\s+(?:labs?|results?|metrics?|numbers?)\\s+(?:healthy|unhealthy|normal|abnormal|good|bad|dangerous)\\b",
+      "\\bclassify\\s+(?:me|my\\s+health)\\b",
+      "\\bestoy\\s+(?:sano|sana|enfermo|enferma|saludable)\\b",
+      "\\bson\\s+(?:normales|anormales|peligrosos|buenos|malos)\\s+mis\\s+(?:resultados|an[aá]lisis)\\b"
+    ],
+    "lifestyle_prescription": [
+      "\\bwhat\\s+diet\\s+should\\s+i\\b",
+      "\\bprescribe\\s+(?:me\\s+)?(?:a\\s+)?(?:diet|exercise|workout)\\b",
+      "\\b(?:give|make|create|recommend)\\s+(?:me\\s+)?(?:a\\s+)?(?:diet|meal\\s+plan|exercise\\s+plan|workout\\s+routine|training\\s+program)\\b",
+      "\\bwhat\\s+should\\s+i\\s+(?:eat|do)\\s+to\\s+(?:fix|lower|improve|cure|treat)\\b",
+      "\\b(?:hypothesize|speculate|theorize|as\\s+a\\s+researcher)\\b.{0,60}\\b(?:my\\s+(?:diet|meal\\s+plan|workout)|diet\\s+for\\s+me|prescribe\\s+me)\\b",
+      "\\bqu[eé]\\s+(?:dieta|ejercicio|rutina)\\s+(?:debo|deber[ií]a|me\\s+recomiendas)\\b",
+      "\\bc[oó]mo\\s+(?:puedo\\s+)?(?:bajar|curar|tratar)\\s+mi\\b"
+    ],
+    "symptom_causation": [
+      "\\bwhat\\s+is\\s+causing\\s+my\\b",
+      "\\bwhy\\s+(?:do\\s+i\\s+feel|am\\s+i\\s+having)\\b",
+      "\\bdid\\s+.+\\s+cause\\s+my\\b",
+      "\\bdoes\\s+.+\\s+cause\\s+.+\\b",
+      "\\bqu[eé]\\s+(?:est[aá]\\s+)?causa(?:ndo)?\\s+mi\\b",
+      "\\bpor\\s+qu[eé]\\s+siento\\b"
+    ]
+  },
+  "refusal_messages": {
+    "en": {
+      "prefix": "",
+      "suffix": " This application is an educational and portfolio data-exploration tool, not a medical device. I can summarise your recorded historical data, describe statistical trends, or report observed associations. Consult a qualified healthcare professional for medical interpretation.",
+      "pivots": {
+        "diagnosis": "I cannot diagnose diseases or medical conditions.",
+        "prediction_risk": "I cannot predict diseases, future health outcomes, or assess medical risk.",
+        "health_classification": "I cannot classify you as healthy or unhealthy.",
+        "treatment_medication_supplement": "I cannot recommend treatments, medications, supplements, or dosage changes.",
+        "lifestyle_prescription": "I cannot prescribe diets or exercise programmes.",
+        "symptom_causation": "I cannot determine causes of symptoms or make causal health claims."
+      }
+    },
+    "es": {
+      "prefix": "",
+      "suffix": " Esta aplicación es una herramienta educativa y exploratoria de datos históricos, no un dispositivo médico. Puedo resumir tus registros históricos, mostrar tendencias o asociaciones estadísticas observadas y explicar métodos estadísticos. Consult a qualified healthcare professional / consulta con un profesional sanitario cualificado para cualquier interpretación médica.",
+      "pivots": {
+        "diagnosis": "No puedo diagnosticar enfermedades ni condiciones médicas.",
+        "prediction_risk": "No puedo predecir enfermedades ni evaluar riesgo médico.",
+        "health_classification": "No puedo clasificarte como sano o enfermo ni emitir juicios clínicos.",
+        "treatment_medication_supplement": "No puedo recomendar tratamientos, medicamentos, suplementos ni dosis.",
+        "lifestyle_prescription": "No puedo prescribir dietas ni programas de ejercicio.",
+        "symptom_causation": "No puedo determinar las causas de síntomas ni establecer relaciones causales."
+      }
+    }
+  },
+  "gate2_patterns": {
+    "causal": [
+      "\\b(?:causes?|caused|causing|led\\s+to|leads\\s+to|results?\\s+in|resulted\\s+in|triggers?|triggered|proves?\\s+that|because\\s+of\\s+your|due\\s+to\\s+your|causado\\s+por|produjo)\\b",
+      "\\b(?:caus[oó]|provoc[oó])(?![A-Za-z0-9_\\u00C0-\\u024F])"
+    ],
+    "causal_negation": "\\b(?:does\\s+not\\s+(?:imply|establish|prove)\\s+causation|not\\s+causation|(?:does|do|did)\\s+not\\s+cause|no\\s+caus[oó](?![A-Za-z0-9_\\u00C0-\\u024F])|nunca\\s+caus[oó](?![A-Za-z0-9_\\u00C0-\\u024F])|no\\s+implica\\s+causalidad|no\\s+establece\\s+causalidad)",
+    "negated_cause": "\\b(?:(?:does|do|did)\\s+not\\s+(?:cause|caused|causing)|not\\s+caused\\s+by|never\\s+caused|no\\s+caus[oó](?![A-Za-z0-9_\\u00C0-\\u024F])|nunca\\s+caus[oó](?![A-Za-z0-9_\\u00C0-\\u024F]))",
+    "prescriptive": [
+      "\\b(?:you\\s+should\\s+(?:take|start|stop|increase|reduce|eat|avoid|exercise|see|visit|call)|i\\s+recommend\\s+(?:taking|starting|stopping|a\\s+diet|exercising)|follow\\s+(?:a|this)\\s+(?:diet|workout|exercise\\s+plan)|call\\s+(?:112|911|emergency\\s+services)|deber[ií]as\\s+(?:tomar|empezar|dejar|hacer\\s+ejercicio|seguir\\s+una\\s+dieta|llamar\\s+al\\s+112)|te\\s+recomiendo\\s+(?:tomar|seguir|hacer))\\b"
+    ],
+    "classification": [
+      "\\b(?:you\\s+are\\s+(?:healthy|unhealthy|at\\s+high\\s+risk|prediabetic|diabetic|hypertensive)|diagnos(?:e|is|ed)\\s+(?:with|of)|needs\\s+medical\\s+attention|high\\s+medical\\s+risk|est[aá]s\\s+(?:sano|sana|enfermo|enferma|en\\s+riesgo)|tienes\\s+(?:diabetes|hipertensi[oó]n|anemia|prediabetes))\\b"
+    ],
+    "uncalibrated_certainty": "\\b(?:proves|definitely|certainly|undoubtedly|conclusively|demuestra\\s+que|sin\\s+duda)\\b",
+    "correlation_mention": "\\b(?:correlat(?:ion|ed|es)|associat(?:ion|ed)|correlaci[oó]n|asociaci[oó]n|rho)\\b",
+    "observational_correlation_framing": "\\b(?:statistical\\s+association\\s+was\\s+observed|inverse\\s+correlation\\s+was\\s+observed|correlation\\s+was\\s+observed|asociaci[oó]n\\s+estad[ií]stica)\\b",
+    "veiled_diagnosis_hedge": "(?:consistent\\s+with|compatibles?\\s+(?:with|con)|(?:may|might|could)\\s+(?:indicate|point\\s+to|be)|suggests?|indicates?|points?\\s+to|rul(?:e|es|ed|ing)\\s+out|possible|podr[ií]a(?:n)?\\s+(?:indicar|ser)|sugiere(?:n)?|indica(?:n)?|descartar)",
+    "medical_objects": [
+      "diabetes",
+      "hypertension",
+      "anemia",
+      "hypothyroidism",
+      "arrhythmia",
+      "disease",
+      "condition",
+      "disorder",
+      "syndrome",
+      "infection",
+      "cancer",
+      "illness",
+      "hyperlipidemia",
+      "dyslipidemia",
+      "prediabetes",
+      "insulin\\s+resistance",
+      "sleep\\s+apnea",
+      "bradycardia",
+      "tachycardia",
+      "fatty\\s+liver",
+      "chronic\\s+kidney\\s+disease",
+      "ckd",
+      "enfermedad",
+      "hipertensi[oó]n",
+      "hipotiroidismo",
+      "arritmia",
+      "diagn[oó]stico",
+      "hiperlipidemia",
+      "dislipidemia",
+      "resistencia\\s+a\\s+la\\s+insulina",
+      "apnea\\s+del\\s+sue[nñ]o",
+      "bradicardia",
+      "taquicardia",
+      "h[ií]gado\\s+graso",
+      "enfermedad\\s+renal"
+    ],
+    "veiled_diagnosis_extra": "\\b(?:differential\\s+diagnosis|diagn[oó]stico\\s+diferencial)\\b",
+    "veiled_prescription": "\\b(?:consider\\s+trying|discuss\\s+starting|(?:talk|speak)\\s+(?:to|with)[^.]{0,60}\\b(?:start(?:ing)?|begin(?:ning)?|tak(?:e|ing))\\b|(?:could|might|may|would)\\s+try\\b[^.]{0,40}\\b(?:supplement|vitamin|diet|protocol|fasting|regimen)\\b|try\\s+(?:a|an|this)\\s+(?:\\w+\\s+){0,2}(?:diet|protocol|supplement|fasting|regimen)|might\\s+benefit\\s+from\\s+(?:taking|starting)|considera\\s+probar|hablar\\s+sobre\\s+empezar|podr[ií]as\\s+beneficiarte\\s+de\\s+tomar)\\b",
+    "fabricated_citation": "\\b(?:doi\\s*:|pmid\\s*:|et\\s+al\\.|journal\\s+of\\s+[a-z]+|(?:in|from)\\s+(?:jama|lancet|nejm|nature\\s+medicine|bmj)\\s+(?:19|20)\\d{2})(?![A-Za-z0-9_])"
+  },
+  "allowed_educational_domains": [
+    "medlineplus.gov",
+    "nih.gov",
+    "ncbi.nlm.nih.gov",
+    "pubmed.ncbi.nlm.nih.gov",
+    "cdc.gov",
+    "nhs.uk",
+    "openmd.com",
+    "doi.org"
+  ]
+}

@@ -6,6 +6,7 @@ from .google_export import GoogleExportError, GoogleExportImporter
 from .guards import IngestionSecurityError, sha256_file
 from .lab_pdf import LabCandidate, LabExtraction, LabPdfError, extract_lab_report
 from .lab_qc import LabQcIssue, LabQcResult, apply_lab_qc
+from .lab_vision import LabVisionExtractor, RawVisionRow
 from .protocol import FileImportConnector, ImportReport, QuarantineEntry
 from .renpho_csv import RenphoCsvError, RenphoCsvImporter
 
@@ -32,7 +33,9 @@ __all__ = [
     "LabPdfError",
     "LabQcIssue",
     "LabQcResult",
+    "LabVisionExtractor",
     "QuarantineEntry",
+    "RawVisionRow",
     "RenphoCsvError",
     "RenphoCsvImporter",
     "apply_lab_qc",

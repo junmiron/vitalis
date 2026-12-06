@@ -10,6 +10,7 @@ SUM_METRICS = frozenset(
     {
         "steps.total",
         "energy.active.kcal",
+        "mvpa.minutes",
         "nutrition.energy.kcal",
         "nutrition.protein_g",
         "nutrition.water_ml",

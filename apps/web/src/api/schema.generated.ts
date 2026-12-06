@@ -29,11 +29,12 @@ export interface AssistantChatResponse {
   reference_topics?: Array<string>;
   references?: Array<Record<string, unknown>>;
   tool_traces?: Array<Record<string, unknown>>;
+  stage_traces?: Array<PhaStageTraceOut>;
   charts?: Array<AssistantChart>;
   reliability_warning: string;
   medical_disclaimer: string;
   language: "en" | "es";
-  mode: "llm" | "deterministic" | "refusal" | "experimental_unavailable" | "experimental_blocked";
+  mode: "llm" | "deterministic" | "refusal" | "experimental_unavailable" | "experimental_blocked" | "research_preview";
   model_id: string;
   research_preview?: boolean;
   preview_notice?: string | null;
@@ -62,6 +63,7 @@ export interface Body_import_file_endpoint_v1_imports__source_id__post {
 
 export interface Body_upload_lab_pdf_v1_labs_upload_post {
   file: string;
+  use_vision?: boolean;
 }
 
 export interface ChangePointRow {
@@ -203,6 +205,7 @@ export interface LabUploadResponse {
   reported_at?: string | null;
   queued: number;
   warnings?: Array<string>;
+  extraction_method?: "pymupdf_table" | "medgemma2_vision";
 }
 
 export interface LiteratureCardOut {
@@ -291,6 +294,13 @@ export interface PeriodComparisonResponse {
   series_b?: Array<SeriesPointRow>;
 }
 
+export interface PhaStageTraceOut {
+  stage: "orchestrator" | "data_science" | "domain_expert" | "reflective_companion" | "reflection";
+  mode: "deterministic" | "llm";
+  summary: string;
+  duration_ms?: number;
+}
+
 export interface PurgeRequest {
   confirm: string;
 }
@@ -328,7 +338,10 @@ export interface ResearchPreviewPayload {
   observed_evidence_ids?: Array<string>;
   hypotheses?: Array<HypothesisCardOut>;
   literature_cards?: Array<LiteratureCardOut>;
+  reflective_notes?: Array<string>;
+  data_quality_notes?: Array<string>;
   questions_for_professional?: Array<string>;
+  stage_traces?: Array<PhaStageTraceOut>;
   preview_notice: string;
   reliability_warning: string;
   medical_disclaimer: string;

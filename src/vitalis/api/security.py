@@ -57,7 +57,11 @@ def verify_request_origin_and_auth(request: Request) -> None:
         )
 
     # Browser CSRF / cross-origin guard on all mutating endpoints and full data exports
-    needs_csrf = request.method in _PROTECTED_METHODS or request.url.path == "/v1/export"
+    needs_csrf = (
+        request.method in _PROTECTED_METHODS
+        or request.url.path == "/v1/export"
+        or request.url.path.startswith("/v1/export/")
+    )
     if not needs_csrf or bearer_ok:
         return
 

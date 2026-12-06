@@ -122,7 +122,7 @@ def import_archive(store: DuckDBStore, archive_bytes: bytes) -> dict[str, Any]:
                     pq_file = staged_tables.get(table)
                     if pq_file is not None:
                         store._conn.execute(
-                            f"INSERT INTO {table} SELECT * FROM read_parquet('{_sql_quote(pq_file)}')"
+                            f"INSERT INTO {table} BY NAME SELECT * FROM read_parquet('{_sql_quote(pq_file)}')"
                         )
                     restored_counts[table] = int(
                         store._conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]

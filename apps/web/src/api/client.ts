@@ -51,6 +51,7 @@ export type {
   OutlierRow,
   OverviewResponse,
   PeriodComparisonResponse,
+  PhaStageTraceOut,
   PurgeResponse,
   QualityRow,
   ResearchPreviewConfigRequest,
@@ -272,9 +273,10 @@ const nativeApi = {
       { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
       true,
     ),
-  uploadLabPdf: (file: File) => {
+  uploadLabPdf: (file: File, useVision = false) => {
     const fd = new FormData();
     fd.append('file', file);
+    fd.append('use_vision', String(useVision));
     return request<LabUploadResponse>('/v1/labs/upload', { method: 'POST', body: fd }, true);
   },
   labReview: (status = 'pending', signal?: AbortSignal) =>
@@ -309,7 +311,11 @@ const nativeApi = {
     ),
   async chatStream(
     body: AssistantChatRequest,
-    handlers: { onDelta: (chunk: string) => void; onDone: (resp: AssistantChatResponse) => void },
+    handlers: {
+      onStage?: (ev: { stage: string; status: string; summary: string }) => void;
+      onDelta: (chunk: string) => void;
+      onDone: (resp: AssistantChatResponse) => void;
+    },
     signal?: AbortSignal,
   ): Promise<void> {
     const csrf = await ensureCsrf();
@@ -339,10 +345,26 @@ const nativeApi = {
         const jsonPart = line.slice(5).trim();
         if (!jsonPart) continue;
         const msg = JSON.parse(jsonPart) as {
+          event?: string;
+          code?: string;
+          message?: string;
+          stage?: string;
+          status?: string;
+          summary?: string;
           delta?: string;
           done?: boolean;
           response?: AssistantChatResponse;
         };
+        if (msg.event === 'error') {
+          throw new ApiError(500, msg.code || 'stream_error', msg.message || 'Assistant stream error');
+        }
+        if (typeof msg.stage === 'string' && typeof msg.status === 'string') {
+          handlers.onStage?.({
+            stage: msg.stage,
+            status: msg.status,
+            summary: msg.summary ?? '',
+          });
+        }
         if (typeof msg.delta === 'string') handlers.onDelta(msg.delta);
         if (msg.done && msg.response) handlers.onDone(msg.response);
       }
@@ -399,10 +421,12 @@ const nativeApi = {
     ),
 };
 
+export type NativeApi = typeof nativeApi;
+
 export const api = new Proxy(nativeApi, {
   get(target, prop, receiver) {
     const override = typeof window === 'undefined' ? undefined : window.__VITALIS_DEMO_API__;
     if (override && typeof prop === 'string' && prop in override) return override[prop];
     return Reflect.get(target, prop, receiver);
   },
-}) as typeof nativeApi;
+}) as NativeApi;

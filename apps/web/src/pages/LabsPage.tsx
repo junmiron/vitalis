@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, type MetricBrief } from '../api/client';
 import { EmptyState, ErrorNote, Loading, formatMetricLabel } from '../components/Feedback';
+import { demoMode } from '../demo/config';
 import { useI18n } from '../i18n/LanguageProvider';
 
 export function LabsPage() {
@@ -13,6 +14,7 @@ export function LabsPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [useVision, setUseVision] = useState(false);
   const [resolvingIds, setResolvingIds] = useState<Set<number>>(new Set());
 
   async function refresh(signal?: AbortSignal) {
@@ -50,7 +52,7 @@ export function LabsPage() {
     setError(null);
     setNotice(null);
     try {
-      const res = await api.uploadLabPdf(file);
+      const res = await api.uploadLabPdf(file, useVision);
       setNotice(`${res.report_id}: ${res.queued} ${t('labsQueuedSuffix')}`);
       await refresh();
     } catch (err) {
@@ -60,11 +62,11 @@ export function LabsPage() {
     }
   }
 
-  async function resolve(id: number, action: 'confirm' | 'reject') {
+  async function resolve(id: number, action: 'confirm' | 'reject', metricId?: string) {
     setError(null);
     setResolvingIds((prev) => new Set(prev).add(id));
     try {
-      if (action === 'confirm') await api.confirmLabs({ ids: [id] });
+      if (action === 'confirm') await api.confirmLabs({ ids: [id], ...(metricId ? { metric_id: metricId } : {}) });
       else await api.rejectLabs({ ids: [id] });
       await refresh();
     } catch (err) {
@@ -117,17 +119,34 @@ export function LabsPage() {
         {t('labsReviewNotice')}
       </div>
 
-      <div className="rounded-xl border border-slate-800 bg-slate-900/40 p-5">
+      {demoMode && (
+        <div className="rounded-lg border border-amber-500/35 bg-amber-950/20 p-3 text-xs text-amber-200">
+          {t('labsDemoReadOnly')}
+        </div>
+      )}
+
+      <div className="rounded-xl border border-slate-800 bg-slate-900/40 p-5 space-y-3">
         <label className="block text-sm font-medium text-white">
           {t('labsUploadTitle')}
           <input
             type="file"
-            accept=".pdf"
-            disabled={busy}
+            accept=".pdf,.png,.jpg,.jpeg,.webp"
+            disabled={busy || demoMode}
             onChange={(e) => void handleUpload(e)}
-            className="mt-2 block text-xs text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-600 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-white"
+            className="mt-2 block text-xs text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-600 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-white disabled:opacity-50"
           />
         </label>
+        <label className="flex items-start gap-2 text-xs text-slate-300">
+          <input
+            type="checkbox"
+            checked={useVision}
+            disabled={busy || demoMode}
+            onChange={(e) => setUseVision(e.target.checked)}
+            className="mt-0.5 rounded border-slate-600 bg-slate-950 text-indigo-500"
+          />
+          <span>{t('labsVisionOptIn')}</span>
+        </label>
+        {useVision && <p className="text-[11px] text-amber-200/90">{t('labsVisionPrivacyNote')}</p>}
         {busy && <p className="mt-2 text-xs text-slate-300">{t('labsParsingPdf')}</p>}
       </div>
 
@@ -145,7 +164,7 @@ export function LabsPage() {
             <h2 className="text-base font-medium text-white">
               {t('labsPendingTitle')} ({reviewRows.length})
             </h2>
-            {mappedIds.length > 0 && (
+            {mappedIds.length > 0 && !demoMode && (
               <button
                 type="button"
                 disabled={busy}
@@ -178,11 +197,35 @@ export function LabsPage() {
                       {String(row.value_canonical ?? 'n/a')} {String(row.unit ?? '')} · {t('labsRefLabel')}:{' '}
                       {String(row.ref_text ?? 'n/a')}
                     </div>
+                    {!row.metric_id &&
+                      Array.isArray(row.suggested_mappings) &&
+                      row.suggested_mappings.length > 0 && (
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                          <span className="text-slate-400">{t('labsSuggestedMappings')}:</span>
+                          {(
+                            row.suggested_mappings as Array<{
+                              metric_id: string;
+                              label: string;
+                              score: number;
+                            }>
+                          ).map((sug) => (
+                            <button
+                              key={`${id}-${sug.metric_id}`}
+                              type="button"
+                              disabled={isResolving || busy || demoMode}
+                              onClick={() => void resolve(id, 'confirm', sug.metric_id)}
+                              className="rounded-full border border-sky-500/40 bg-sky-500/10 px-2 py-0.5 text-sky-200 hover:bg-sky-500/20 disabled:opacity-50"
+                            >
+                              {sug.label} ({Math.round(sug.score * 100)}%)
+                            </button>
+                          ))}
+                        </div>
+                      )}
                   </div>
                   <div className="flex gap-2">
                     <button
                       type="button"
-                      disabled={isResolving || busy}
+                      disabled={isResolving || busy || demoMode}
                       onClick={() => void resolve(id, 'confirm')}
                       className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
                     >
@@ -190,7 +233,7 @@ export function LabsPage() {
                     </button>
                     <button
                       type="button"
-                      disabled={isResolving || busy}
+                      disabled={isResolving || busy || demoMode}
                       onClick={() => void resolve(id, 'reject')}
                       className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-50"
                     >

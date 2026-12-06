@@ -9,11 +9,27 @@ export default defineConfig(({ mode }) => ({
   },
   assetsInclude: ['**/*.glb'],
   plugins: [react(), tailwindcss()],
+  worker: {
+    format: 'es',
+  },
   server: {
     port: 5173,
     host: '127.0.0.1',
+    headers: {
+      'Cross-Origin-Opener-Policy': 'same-origin',
+      'Cross-Origin-Embedder-Policy': 'credentialless',
+    },
+    fs: {
+      allow: ['../..'],
+    },
     proxy: {
       '/v1': 'http://127.0.0.1:8777',
+    },
+  },
+  preview: {
+    headers: {
+      'Cross-Origin-Opener-Policy': 'same-origin',
+      'Cross-Origin-Embedder-Policy': 'credentialless',
     },
   },
   build: {
