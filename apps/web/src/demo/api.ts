@@ -2,6 +2,8 @@ import type {
   AssistantChatRequest,
   AssistantChatResponse,
   BodyModelResponse,
+  TwinSolveRequest,
+  TwinTimelineResponse,
   ChangePointRow,
   ConnectorInfo,
   CorrelationRow,
@@ -158,6 +160,31 @@ export const demoApi: NativeApi = {
     staged<BodyModelResponse>(
       `/v1/analytics/body-model?preset=${preset}&presentation=${presentation}&window_days=${windowDays}&max_points=${maxPoints}`,
     ),
+  twinsTimeline: async (
+    presentation: 'masculine' | 'feminine' = 'masculine',
+  ): Promise<TwinTimelineResponse> => ({
+    engine: 'demo-static',
+    model_version: 'static-demo',
+    solver_version: 'twin-v2.0',
+    presentation,
+    vertex_count: 0,
+    triangle_count: 0,
+    etag: 'demo-static',
+    points: [],
+  }),
+  twinsSolve: async (body: TwinSolveRequest): Promise<TwinTimelineResponse> => ({
+    engine: 'demo-static',
+    model_version: 'static-demo',
+    solver_version: 'twin-v2.0',
+    presentation: body.presentation ?? 'masculine',
+    vertex_count: 0,
+    triangle_count: 0,
+    etag: 'demo-static',
+    points: [],
+  }),
+  twinBaseMeshUrl: (presentation: 'masculine' | 'feminine' = 'masculine') =>
+    `/v1/twins/base-mesh?presentation=${presentation}`,
+  twinDeltaUrl: (deltaKey: string) => `/v1/twins/deltas/${deltaKey}`,
   async referenceFor(topicId: string, lang: 'en' | 'es') {
     const res = await optional<{
       topic_id: string;

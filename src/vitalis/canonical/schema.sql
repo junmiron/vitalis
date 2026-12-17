@@ -35,6 +35,7 @@ INSERT OR IGNORE INTO source_precedence (source_system, rank) VALUES
     ('lab_pdf', 10),
     ('fhir_bundle', 15),
     ('apple_export', 20),
+    ('garmin_export', 22),
     ('google_export', 25),
     ('renpho_csv', 30),
     ('manual', 50),
@@ -153,6 +154,35 @@ CREATE TABLE IF NOT EXISTS analysis_snapshot (
     inputs_hash   VARCHAR NOT NULL,
     created_at    TIMESTAMPTZ NOT NULL,
     packet_json   VARCHAR NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS twin_body_state (
+    day              DATE NOT NULL,
+    presentation     VARCHAR NOT NULL,
+    inputs_hash      VARCHAR NOT NULL,
+    composition_tier VARCHAR NOT NULL,
+    geometry_tier    VARCHAR NOT NULL,
+    state_json       VARCHAR NOT NULL,
+    updated_at       TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (day, presentation)
+);
+
+CREATE TABLE IF NOT EXISTS twin_solution (
+    day              DATE NOT NULL,
+    presentation     VARCHAR NOT NULL,
+    model_version    VARCHAR NOT NULL,
+    solver_version   VARCHAR NOT NULL,
+    inputs_hash      VARCHAR NOT NULL,
+    theta_json       VARCHAR NOT NULL,
+    achieved_json    VARCHAR NOT NULL,
+    uncertainty_json VARCHAR NOT NULL,
+    delta_key        VARCHAR NOT NULL,
+    delta_scale      DOUBLE NOT NULL,
+    delta_bytes      INTEGER NOT NULL,
+    vertex_count     INTEGER NOT NULL,
+    out_of_envelope  BOOLEAN NOT NULL DEFAULT FALSE,
+    solved_at        TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (day, presentation, model_version, solver_version)
 );
 
 -- Demo-reset idempotency lives outside USER_DATA_TABLES so purge cannot erase it.

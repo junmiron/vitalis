@@ -19,6 +19,7 @@ from vitalis.importers import (
     IMPORTER_REGISTRY,
     ExportParseError,
     FhirBundleFileError,
+    GarminExportError,
     GoogleExportError,
     IngestionSecurityError,
     RenphoCsvError,
@@ -289,6 +290,7 @@ async def import_file_endpoint(
         except (
             IngestionSecurityError,
             ExportParseError,
+            GarminExportError,
             GoogleExportError,
             RenphoCsvError,
             FhirBundleFileError,

@@ -427,3 +427,78 @@ class BodyModelResponse(BaseModel):
     reference: TwinReferenceOut
     coverage: TwinCoverage
     points: list[TwinPointRow] = Field(default_factory=list)
+
+
+class TwinSolveRequest(BaseModel):
+    date_from: date | None = None
+    date_to: date | None = None
+    presentation: Literal["masculine", "feminine"] = "masculine"
+    sex: Literal["masculine", "feminine"] | None = None
+    window_days: int = Field(default=3650, ge=14, le=3650)
+    max_points: int = Field(default=200, ge=2, le=2000)
+    engine: Literal["auto", "anny", "studio_morph"] = "auto"
+    use_filtered: bool = True
+    height_cm: float | None = Field(default=None, ge=80, le=250)
+    age_years: float | None = Field(default=None, ge=1, le=120)
+    waist_cm: float | None = Field(default=None, ge=40, le=220)
+    hip_cm: float | None = Field(default=None, ge=40, le=220)
+    chest_cm: float | None = Field(default=None, ge=40, le=220)
+    idempotency_key: str | None = Field(default=None, max_length=128)
+
+
+class TwinProvenanceFieldOut(BaseModel):
+    value: float
+    sd: float
+    source_system: str
+    quality: Literal["measured", "device_estimate", "derived", "imputed"]
+
+
+class TwinBodyStateOut(BaseModel):
+    day: date
+    presentation_selected: Literal["masculine", "feminine"]
+    sex_physiology: Literal["masculine", "feminine"]
+    age_years: TwinProvenanceFieldOut
+    height_cm: TwinProvenanceFieldOut
+    mass_kg: TwinProvenanceFieldOut
+    fat_mass_kg: TwinProvenanceFieldOut
+    ffm_kg: TwinProvenanceFieldOut
+    total_muscle_kg: TwinProvenanceFieldOut
+    skeletal_muscle_kg: TwinProvenanceFieldOut
+    water_kg: TwinProvenanceFieldOut | None = None
+    bone_kg: TwinProvenanceFieldOut | None = None
+    visceral_rating: TwinProvenanceFieldOut | None = None
+    subcutaneous_pct: TwinProvenanceFieldOut | None = None
+    circumferences: dict[str, TwinProvenanceFieldOut] = Field(default_factory=dict)
+    athletic_index: float | None = None
+    vo2max_est: float | None = None
+    weekly_activity_minutes: float | None = None
+    composition_tier: Literal["C0", "C1", "C2", "C3"]
+    geometry_tier: Literal["G0", "G1", "G2"]
+    flags: list[str] = Field(default_factory=list)
+    raw_mass_kg: float | None = None
+    raw_fat_mass_kg: float | None = None
+    raw_ffm_kg: float | None = None
+
+
+class TwinDeltaPointOut(BaseModel):
+    date: date
+    inputs_hash: str
+    state: TwinBodyStateOut
+    theta: dict[str, float]
+    achieved: dict[str, float]
+    uncertainty_sd: dict[str, float]
+    delta_key: str
+    delta_scale: float
+    delta_bytes: int
+    out_of_envelope: bool = False
+
+
+class TwinTimelineResponse(BaseModel):
+    engine: str
+    model_version: str
+    solver_version: str
+    presentation: Literal["masculine", "feminine"]
+    vertex_count: int
+    triangle_count: int
+    etag: str
+    points: list[TwinDeltaPointOut] = Field(default_factory=list)

@@ -134,6 +134,30 @@ def test_chest_cm_drives_fat_trunk() -> None:
     assert coefficients.chest_reference > 0
 
 
+def test_fat_trunk_chest_signal_regression() -> None:
+    """Numeric regression guard for the chest signal driving fat_trunk.
+
+    Locks the Arm C behaviour: at chest == chest_reference the chest factor is
+    1.0; widening the chest by 12 cm (chest_cm_per_unit == 15.0, tape gain 4.0)
+    raises fat_trunk. With no hip entered, hip_taper stays idle.
+    """
+    coefficients = REGRESSION.by_sex["masculine"]
+    chest_ref = coefficients.chest_reference
+    common = {
+        "fat_mass_kg": REFERENCE.fat_mass_kg + 3.0,
+        "body_fat_pct": None,
+        "waist_cm": REFERENCE.waist_cm,
+        "hip_cm": None,
+    }
+    at_ref = solve_morphs(_subject(chest_cm=chest_ref, **common), CALIBRATION, REGRESSION)
+    wide = solve_morphs(_subject(chest_cm=chest_ref + 12.0, **common), CALIBRATION, REGRESSION)
+    assert at_ref.morphs["fat_trunk"] == pytest.approx(0.1576, abs=1e-4)
+    assert wide.morphs["fat_trunk"] == pytest.approx(0.3226, abs=1e-4)
+    assert wide.morphs["fat_trunk"] > at_ref.morphs["fat_trunk"]
+    assert at_ref.morphs["hip_taper"] == 0.0
+    assert wide.morphs["hip_taper"] == 0.0
+
+
 def test_hip_and_chest_signals_do_not_require_waist() -> None:
     coefficients = REGRESSION.by_sex["masculine"]
     no_waist = _subject(waist_cm=None, hip_cm=110.0, chest_cm=110.0)

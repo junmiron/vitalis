@@ -25,6 +25,8 @@ import type {
   ResearchPreviewConfigResponse,
   SeriesResponse,
   TrendRow,
+  TwinSolveRequest,
+  TwinTimelineResponse,
 } from './schema.generated';
 
 export type {
@@ -60,8 +62,13 @@ export type {
   SeriesPointRow,
   SeriesResponse,
   TrendRow,
+  TwinBodyStateOut,
+  TwinDeltaPointOut,
   TwinInputsOut,
   TwinPointRow,
+  TwinProvenanceFieldOut,
+  TwinSolveRequest,
+  TwinTimelineResponse,
 } from './schema.generated';
 
 export class ApiError extends Error {
@@ -239,6 +246,39 @@ const nativeApi = {
     }
     return request<BodyModelResponse>(`/v1/analytics/body-model?${params.toString()}`, { signal });
   },
+  twinsTimeline: (
+    presentation: 'masculine' | 'feminine' = 'masculine',
+    windowDays = 3650,
+    maxPoints = 200,
+    shape: TwinShapeQuery & { use_filtered?: boolean; engine?: 'auto' | 'anny' | 'studio_morph' } = {},
+    signal?: AbortSignal,
+  ) => {
+    const params = new URLSearchParams({
+      presentation,
+      window_days: String(windowDays),
+      max_points: String(maxPoints),
+      use_filtered: String(shape.use_filtered ?? true),
+      engine: shape.engine ?? 'auto',
+    });
+    if (shape.height_cm !== undefined) params.set('height_cm', String(shape.height_cm));
+    if (shape.sex !== undefined) params.set('sex', shape.sex);
+    if (shape.age_years !== undefined) params.set('age_years', String(shape.age_years));
+    if (shape.hip_cm !== undefined) params.set('hip_cm', String(shape.hip_cm));
+    if (shape.waist_cm !== undefined) params.set('waist_cm', String(shape.waist_cm));
+    if (shape.chest_cm !== undefined) params.set('chest_cm', String(shape.chest_cm));
+    return request<TwinTimelineResponse>(`/v1/twins/timeline?${params.toString()}`, { signal });
+  },
+  twinsSolve: (body: TwinSolveRequest, signal?: AbortSignal) =>
+    request<TwinTimelineResponse>(
+      '/v1/twins/solve',
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal },
+      true,
+    ),
+  twinBaseMeshUrl: (
+    presentation: 'masculine' | 'feminine' = 'masculine',
+    engine: 'auto' | 'anny' | 'studio_morph' = 'auto',
+  ) => `/v1/twins/base-mesh?presentation=${encodeURIComponent(presentation)}&engine=${encodeURIComponent(engine)}`,
+  twinDeltaUrl: (deltaKey: string) => `/v1/twins/deltas/${encodeURIComponent(deltaKey)}`,
   referenceFor: (topicId: string, lang: 'en' | 'es', signal?: AbortSignal) =>
     request<{
       topic_id: string;

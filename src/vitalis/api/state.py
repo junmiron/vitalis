@@ -27,6 +27,7 @@ from vitalis.llm import (
     load_model_router,
 )
 from vitalis.references import ReferenceCatalog, load_reference_catalog
+from vitalis.twin import TwinEngineService
 
 from .config import Settings
 
@@ -95,6 +96,7 @@ class AppState:
     research_preview_acknowledged_at: str | None = None
     research_preview_notice_version: str | None = None
     twin_shape_regression: TwinShapeRegression | None = None
+    twin_service: TwinEngineService | None = None
 
     def set_research_preview(
         self,
@@ -271,12 +273,20 @@ def build_state(settings: Settings, *, gateway: LLMGateway | None = None) -> App
         except GatewayError:
             gateway = None
 
+    twin_service = TwinEngineService(
+        store,
+        cache_dir=settings.data_dir / "twin-cache",
+        assets_dir=settings.twin_assets_dir,
+        anny_cache_dir=settings.anny_cache_dir,
+    )
+
     return AppState(
         settings=settings,
         catalog=catalog,
         twin_calibration=twin_calibration,
         twin_calibrations=twin_calibrations,
         twin_shape_regression=twin_shape_regression,
+        twin_service=twin_service,
         ref_catalog=ref_catalog,
         store=store,
         router=router,

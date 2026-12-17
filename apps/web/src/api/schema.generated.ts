@@ -383,10 +383,50 @@ export interface TrendRow {
   flags?: Array<string>;
 }
 
+export interface TwinBodyStateOut {
+  day: string;
+  presentation_selected: "masculine" | "feminine";
+  sex_physiology: "masculine" | "feminine";
+  age_years: TwinProvenanceFieldOut;
+  height_cm: TwinProvenanceFieldOut;
+  mass_kg: TwinProvenanceFieldOut;
+  fat_mass_kg: TwinProvenanceFieldOut;
+  ffm_kg: TwinProvenanceFieldOut;
+  total_muscle_kg: TwinProvenanceFieldOut;
+  skeletal_muscle_kg: TwinProvenanceFieldOut;
+  water_kg?: TwinProvenanceFieldOut | null;
+  bone_kg?: TwinProvenanceFieldOut | null;
+  visceral_rating?: TwinProvenanceFieldOut | null;
+  subcutaneous_pct?: TwinProvenanceFieldOut | null;
+  circumferences?: Record<string, TwinProvenanceFieldOut>;
+  athletic_index?: number | null;
+  vo2max_est?: number | null;
+  weekly_activity_minutes?: number | null;
+  composition_tier: "C0" | "C1" | "C2" | "C3";
+  geometry_tier: "G0" | "G1" | "G2";
+  flags?: Array<string>;
+  raw_mass_kg?: number | null;
+  raw_fat_mass_kg?: number | null;
+  raw_ffm_kg?: number | null;
+}
+
 export interface TwinCoverage {
   dates: number;
   weight: number;
   body_fat: number;
+}
+
+export interface TwinDeltaPointOut {
+  date: string;
+  inputs_hash: string;
+  state: TwinBodyStateOut;
+  theta: Record<string, number>;
+  achieved: Record<string, number>;
+  uncertainty_sd: Record<string, number>;
+  delta_key: string;
+  delta_scale: number;
+  delta_bytes: number;
+  out_of_envelope?: boolean;
 }
 
 export interface TwinInputsOut {
@@ -414,6 +454,13 @@ export interface TwinPointRow {
   model_approximate?: boolean;
 }
 
+export interface TwinProvenanceFieldOut {
+  value: number;
+  sd: number;
+  source_system: string;
+  quality: "measured" | "device_estimate" | "derived" | "imputed";
+}
+
 export interface TwinReferenceOut {
   height_cm: number;
   weight_kg: number;
@@ -421,6 +468,34 @@ export interface TwinReferenceOut {
   lean_mass_kg: number;
   muscle_kg: number;
   waist_cm: number;
+}
+
+export interface TwinSolveRequest {
+  date_from?: string | null;
+  date_to?: string | null;
+  presentation?: "masculine" | "feminine";
+  sex?: "masculine" | "feminine" | null;
+  window_days?: number;
+  max_points?: number;
+  engine?: "auto" | "anny" | "studio_morph";
+  use_filtered?: boolean;
+  height_cm?: number | null;
+  age_years?: number | null;
+  waist_cm?: number | null;
+  hip_cm?: number | null;
+  chest_cm?: number | null;
+  idempotency_key?: string | null;
+}
+
+export interface TwinTimelineResponse {
+  engine: string;
+  model_version: string;
+  solver_version: string;
+  presentation: "masculine" | "feminine";
+  vertex_count: number;
+  triangle_count: number;
+  etag: string;
+  points?: Array<TwinDeltaPointOut>;
 }
 
 export interface ValidationError {

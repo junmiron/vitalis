@@ -23,6 +23,7 @@ SOURCE_PRECEDENCE: dict[str, int] = {
     "lab_pdf": 10,
     "fhir_bundle": 15,
     "apple_export": 20,
+    "garmin_export": 22,
     "google_export": 25,
     "renpho_csv": 30,
     "manual": 50,
@@ -37,6 +38,8 @@ USER_DATA_TABLES: tuple[str, ...] = (
     "quarantine_items",
     "lab_review_queue",
     "analysis_snapshot",
+    "twin_body_state",
+    "twin_solution",
 )
 
 
@@ -1020,6 +1023,192 @@ class DuckDBStore:
             "created_at": _utc_ts(row[4]),
             "packet_json": str(row[5]),
         }
+
+    # ------------------------------------------------------------------ digital twin persistence
+
+    def upsert_twin_body_states(
+        self,
+        rows: Sequence[tuple[date, str, str, str, str, str]],
+    ) -> int:
+        """Upsert `(day, presentation, inputs_hash, composition_tier, geometry_tier, state_json)`."""
+        if not rows:
+            return 0
+        now = _utc_ts()
+        payload = [
+            (day, presentation, inputs_hash, comp_tier, geom_tier, state_json, now)
+            for day, presentation, inputs_hash, comp_tier, geom_tier, state_json in rows
+        ]
+        with self._lock:
+            self._conn.execute("BEGIN TRANSACTION")
+            try:
+                self._conn.executemany(
+                    "INSERT OR REPLACE INTO twin_body_state "
+                    "(day, presentation, inputs_hash, composition_tier, geometry_tier, "
+                    "state_json, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    payload,
+                )
+                self._conn.execute("COMMIT")
+            except Exception:
+                self._conn.execute("ROLLBACK")
+                raise
+        return len(payload)
+
+    def get_twin_body_states(
+        self,
+        presentation: str,
+        *,
+        start_day: date | None = None,
+        end_day: date | None = None,
+    ) -> list[dict[str, Any]]:
+        clauses = ["presentation = ?"]
+        params: list[Any] = [presentation]
+        if start_day is not None:
+            clauses.append("day >= ?")
+            params.append(start_day)
+        if end_day is not None:
+            clauses.append("day <= ?")
+            params.append(end_day)
+        cur = self.cursor()
+        try:
+            rows = cur.execute(
+                "SELECT day, presentation, inputs_hash, composition_tier, geometry_tier, "
+                "state_json, CAST(updated_at AT TIME ZONE 'UTC' AS TIMESTAMP) "
+                f"FROM twin_body_state WHERE {' AND '.join(clauses)} ORDER BY day ASC",
+                params,
+            ).fetchall()
+        finally:
+            cur.close()
+        return [
+            {
+                "day": r[0],
+                "presentation": str(r[1]),
+                "inputs_hash": str(r[2]),
+                "composition_tier": str(r[3]),
+                "geometry_tier": str(r[4]),
+                "state": json.loads(str(r[5])),
+                "updated_at": _utc_ts(r[6]),
+            }
+            for r in rows
+        ]
+
+    def upsert_twin_solutions(
+        self,
+        rows: Sequence[
+            tuple[
+                date,
+                str,
+                str,
+                str,
+                str,
+                str,
+                str,
+                str,
+                str,
+                float,
+                int,
+                int,
+                bool,
+            ]
+        ],
+    ) -> int:
+        """Upsert solved Digital Twin parameters and quantized delta metadata."""
+        if not rows:
+            return 0
+        now = _utc_ts()
+        payload = [
+            (
+                day,
+                presentation,
+                model_version,
+                solver_version,
+                inputs_hash,
+                theta_json,
+                achieved_json,
+                uncertainty_json,
+                delta_key,
+                float(delta_scale),
+                int(delta_bytes),
+                int(vertex_count),
+                bool(out_of_envelope),
+                now,
+            )
+            for (
+                day,
+                presentation,
+                model_version,
+                solver_version,
+                inputs_hash,
+                theta_json,
+                achieved_json,
+                uncertainty_json,
+                delta_key,
+                delta_scale,
+                delta_bytes,
+                vertex_count,
+                out_of_envelope,
+            ) in rows
+        ]
+        with self._lock:
+            self._conn.execute("BEGIN TRANSACTION")
+            try:
+                self._conn.executemany(
+                    "INSERT OR REPLACE INTO twin_solution "
+                    "(day, presentation, model_version, solver_version, inputs_hash, "
+                    "theta_json, achieved_json, uncertainty_json, delta_key, delta_scale, "
+                    "delta_bytes, vertex_count, out_of_envelope, solved_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    payload,
+                )
+                self._conn.execute("COMMIT")
+            except Exception:
+                self._conn.execute("ROLLBACK")
+                raise
+        return len(payload)
+
+    def get_twin_solutions(
+        self,
+        presentation: str,
+        *,
+        model_version: str,
+        solver_version: str,
+        start_day: date | None = None,
+        end_day: date | None = None,
+    ) -> dict[date, dict[str, Any]]:
+        clauses = ["presentation = ?", "model_version = ?", "solver_version = ?"]
+        params: list[Any] = [presentation, model_version, solver_version]
+        if start_day is not None:
+            clauses.append("day >= ?")
+            params.append(start_day)
+        if end_day is not None:
+            clauses.append("day <= ?")
+            params.append(end_day)
+        cur = self.cursor()
+        try:
+            rows = cur.execute(
+                "SELECT day, inputs_hash, theta_json, achieved_json, uncertainty_json, "
+                "delta_key, delta_scale, delta_bytes, vertex_count, out_of_envelope, "
+                "CAST(solved_at AT TIME ZONE 'UTC' AS TIMESTAMP) "
+                f"FROM twin_solution WHERE {' AND '.join(clauses)} ORDER BY day ASC",
+                params,
+            ).fetchall()
+        finally:
+            cur.close()
+        out: dict[date, dict[str, Any]] = {}
+        for r in rows:
+            out[r[0]] = {
+                "day": r[0],
+                "inputs_hash": str(r[1]),
+                "theta": json.loads(str(r[2])),
+                "achieved": json.loads(str(r[3])),
+                "uncertainty": json.loads(str(r[4])),
+                "delta_key": str(r[5]),
+                "delta_scale": float(r[6]),
+                "delta_bytes": int(r[7]),
+                "vertex_count": int(r[8]),
+                "out_of_envelope": bool(r[9]),
+                "solved_at": _utc_ts(r[10]),
+            }
+        return out
 
     # ------------------------------------------------------------------ purge
 

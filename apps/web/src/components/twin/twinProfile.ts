@@ -1,4 +1,4 @@
-export type TwinPreset = 'study' | 'studio';
+export type TwinPreset = 'study' | 'studio' | 'v2';
 export type TwinPresentation = 'masculine' | 'feminine';
 export type TwinHairStyle = 'short' | 'long';
 
@@ -79,7 +79,7 @@ export function loadTwinProfile(): TwinProfile {
     return {
       ...DEFAULT_PROFILE,
       ...parsed,
-      preset: parsed.preset === 'studio' ? 'studio' : 'study',
+      preset: parsed.preset === 'studio' ? 'studio' : parsed.preset === 'v2' ? 'v2' : 'study',
       presentation,
       sex: storedSex !== null && storedSex !== presentation ? presentation : storedSex,
       heightCm: optionalNumber(parsed.heightCm, 80, 250),

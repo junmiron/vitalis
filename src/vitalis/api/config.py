@@ -47,6 +47,8 @@ class Settings(BaseSettings):
     models_config: Path = Path("./configs/models.yaml")
     examples_dir: Path = Path("./examples/synthetic-exports")
     web_dist_dir: Path = Path("./apps/web/dist")
+    twin_assets_dir: Path = Path("./apps/web/src/assets")
+    anny_cache_dir: Path | None = None
 
     # HTTP bind & CORS
     host: str = "127.0.0.1"
@@ -63,7 +65,7 @@ class Settings(BaseSettings):
     language: str = "en"
     subject_id: str = "local"
 
-    @field_validator("db_path", "api_token", "lms_api_key", mode="before")
+    @field_validator("db_path", "api_token", "lms_api_key", "anny_cache_dir", mode="before")
     @classmethod
     def _blank_to_none(cls, v: Any) -> Any:
         if isinstance(v, str) and not v.strip():
@@ -84,6 +86,7 @@ class Settings(BaseSettings):
         "models_config",
         "examples_dir",
         "web_dist_dir",
+        "twin_assets_dir",
         mode="before",
     )
     @classmethod
@@ -103,6 +106,7 @@ class Settings(BaseSettings):
                 "models_config": "./configs/models.yaml",
                 "examples_dir": "./examples/synthetic-exports",
                 "web_dist_dir": "./apps/web/dist",
+                "twin_assets_dir": "./apps/web/src/assets",
             }
             return defaults[info.field_name]
         return v
@@ -121,12 +125,13 @@ class Settings(BaseSettings):
         "models_config",
         "examples_dir",
         "web_dist_dir",
+        "twin_assets_dir",
     )
     @classmethod
     def _resolve_required_paths(cls, v: Path) -> Path:
         return _resolve_path(v)
 
-    @field_validator("db_path")
+    @field_validator("db_path", "anny_cache_dir")
     @classmethod
     def _resolve_optional_db(cls, v: Path | None) -> Path | None:
         return None if v is None else _resolve_path(v)

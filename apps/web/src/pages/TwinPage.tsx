@@ -7,8 +7,15 @@ import hairShortMasculineUrl from '../assets/hair-short-masculine.glb';
 import hairShortFeminineUrl from '../assets/hair-short-feminine.glb';
 import hairLongMasculineUrl from '../assets/hair-long-masculine.glb';
 import hairLongFeminineUrl from '../assets/hair-long-feminine.glb';
-import { api, type BodyModelResponse, type TwinPointRow } from '../api/client';
+import {
+  api,
+  type BodyModelResponse,
+  type TwinDeltaPointOut,
+  type TwinPointRow,
+  type TwinTimelineResponse,
+} from '../api/client';
 import { CalloutLayer } from '../components/twin/CalloutLayer';
+import { TwinDeltaScene, type TwinCameraPreset } from '../components/twin/TwinDeltaScene';
 import { TwinScene } from '../components/twin/TwinScene';
 import {
   EYE_SWATCHES,
@@ -57,6 +64,40 @@ function assetUrlFor(preset: TwinPreset, presentation: TwinPresentation): string
   return presentation === 'feminine' ? studyFeminineUrl : studyMasculineUrl;
 }
 
+function deltaPointToTwinRow(pt: TwinDeltaPointOut): TwinPointRow {
+  const st = pt.state;
+  const mass = st.mass_kg.value;
+  const fat = st.fat_mass_kg.value;
+  const hM = st.height_cm.value / 100;
+  const est: string[] = [];
+  if (st.height_cm.quality === 'imputed' || st.height_cm.quality === 'derived') est.push('height_cm');
+  if (st.age_years.quality === 'imputed') est.push('age_years');
+  if (st.fat_mass_kg.quality === 'imputed') est.push('fat_mass_kg', 'body_fat_pct');
+  if (st.skeletal_muscle_kg.quality === 'imputed') est.push('muscle_kg');
+  return {
+    date: pt.date,
+    inputs: {
+      height_cm: st.height_cm.value,
+      weight_kg: mass,
+      body_fat_pct: mass > 0 ? Number(((100 * fat) / mass).toFixed(2)) : null,
+      fat_mass_kg: fat,
+      muscle_kg: st.skeletal_muscle_kg.value,
+      bmi: hM > 0 ? Number((mass / (hM * hM)).toFixed(2)) : null,
+      visceral_fat: st.visceral_rating?.value ?? null,
+      waist_cm: st.circumferences?.waist?.value ?? null,
+      chest_cm: st.circumferences?.chest?.value ?? null,
+      sex: st.sex_physiology,
+      age_years: st.age_years.value,
+      hip_cm: st.circumferences?.hip?.value ?? null,
+      source_system: st.mass_kg.source_system,
+      mixed_source: (st.flags ?? []).includes('mixed_source'),
+    },
+    morphs: {},
+    estimated: est,
+    model_approximate: pt.out_of_envelope,
+  };
+}
+
 function hairUrlFor(
   preset: TwinPreset,
   presentation: TwinPresentation,
@@ -72,14 +113,21 @@ function hairUrlFor(
 export function TwinPage() {
   const { t, lang } = useI18n();
   const [active, setActive] = useState<ActiveTwinModel | null>(null);
+  const [v2Response, setV2Response] = useState<TwinTimelineResponse | null>(null);
   const [referenceLink, setReferenceLink] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [profile, setProfile] = useState(() => loadTwinProfile());
+  const effectivePreset: TwinPreset = demoMode && profile.preset === 'v2' ? 'study' : profile.preset;
   const presentation = resolvedPresentation(profile);
   const [showProfile, setShowProfile] = useState(false);
   const [range, setRange] = useState<RangeKey>('all');
   const [index, setIndex] = useState(0);
+  const [v2Cursor, setV2Cursor] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [useFiltered, setUseFiltered] = useState(true);
+  const [showHeatmap, setShowHeatmap] = useState(false);
+  const [cameraPreset, setCameraPreset] = useState<TwinCameraPreset>('front');
   const generationRef = useRef(0);
 
   useEffect(() => {
@@ -87,9 +135,42 @@ export function TwinPage() {
     const ctrl = new AbortController();
     setLoading(true);
     setError(null);
+    if (effectivePreset === 'v2') {
+      Promise.all([
+        api.twinsTimeline(
+          presentation,
+          3650,
+          200,
+          {
+            height_cm: profile.heightCm ?? undefined,
+            sex: profile.sex ?? presentation,
+            age_years: profile.ageYears ?? undefined,
+            hip_cm: profile.hipCm ?? undefined,
+            waist_cm: profile.waistCm ?? undefined,
+            chest_cm: profile.chestCm ?? undefined,
+            use_filtered: useFiltered,
+          },
+          ctrl.signal,
+        ),
+        api.referenceFor('weight.kg', lang, ctrl.signal),
+      ])
+        .then(([v2Data, reference]) => {
+          if (ctrl.signal.aborted || generation !== generationRef.current) return;
+          setV2Response(v2Data);
+          setReferenceLink(reference.sources[0]?.url ?? null);
+          setLoading(false);
+        })
+        .catch((err: unknown) => {
+          if (ctrl.signal.aborted || generation !== generationRef.current) return;
+          setError(err instanceof Error ? err.message : t('twinError'));
+          setLoading(false);
+        });
+      return () => ctrl.abort();
+    }
+
     Promise.all([
       api.bodyModel(
-        profile.preset,
+        effectivePreset,
         presentation,
         3650,
         400,
@@ -108,10 +189,10 @@ export function TwinPage() {
       .then(([body, reference]) => {
         if (ctrl.signal.aborted || generation !== generationRef.current) return;
         setActive({
-          preset: profile.preset,
+          preset: effectivePreset,
           response: body,
-          assetUrl: assetUrlFor(profile.preset, presentation),
-          hairUrl: hairUrlFor(profile.preset, presentation, profile.hairStyle),
+          assetUrl: assetUrlFor(effectivePreset, presentation),
+          hairUrl: hairUrlFor(effectivePreset, presentation, profile.hairStyle),
         });
         setReferenceLink(reference.sources[0]?.url ?? null);
         setLoading(false);
@@ -123,7 +204,7 @@ export function TwinPage() {
       });
     return () => ctrl.abort();
   }, [
-    profile.preset,
+    effectivePreset,
     profile.presentation,
     profile.sex,
     profile.heightCm,
@@ -132,6 +213,7 @@ export function TwinPage() {
     profile.waistCm,
     profile.chestCm,
     profile.hairStyle,
+    useFiltered,
     presentation,
     lang,
     t,
@@ -139,8 +221,39 @@ export function TwinPage() {
 
   useEffect(() => saveTwinProfile(profile), [profile]);
 
+  const v2Points = useMemo<TwinDeltaPointOut[]>(() => {
+    const rows = v2Response?.points ?? [];
+    if (rows.length === 0) return [];
+    const selected = RANGES.find((item) => item.key === range);
+    if (!selected?.days) return rows;
+    const last = new Date(`${rows[rows.length - 1].date}T00:00:00Z`).getTime();
+    const cutoff = last - (selected.days - 1) * 86_400_000;
+    return rows.filter((pt) => new Date(`${pt.date}T00:00:00Z`).getTime() >= cutoff);
+  }, [v2Response, range]);
+
+  useEffect(() => {
+    if (!playing || effectivePreset !== 'v2' || v2Points.length < 2) return;
+    let rafId = 0;
+    let lastTs = 0;
+    const step = (ts: number) => {
+      if (!lastTs) lastTs = ts;
+      const dt = (ts - lastTs) / 1000;
+      lastTs = ts;
+      setV2Cursor((prev) => {
+        const next = prev + dt * Math.max(0.8, v2Points.length / 7);
+        return next > v2Points.length - 1 ? 0 : next;
+      });
+      rafId = requestAnimationFrame(step);
+    };
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
+  }, [playing, effectivePreset, v2Points.length]);
+
   const model = active?.response ?? null;
   const points = useMemo<TwinPointRow[]>(() => {
+    if (effectivePreset === 'v2') {
+      return v2Points.map(deltaPointToTwinRow);
+    }
     const rows = model?.points ?? [];
     if (rows.length === 0) return [];
     const selected = RANGES.find((item) => item.key === range);
@@ -151,9 +264,13 @@ export function TwinPage() {
       const time = new Date(`${point.date}T00:00:00Z`).getTime();
       return time >= cutoff;
     });
-  }, [model, range]);
+  }, [effectivePreset, v2Points, model, range]);
 
-  const safeIndex = Math.min(index, Math.max(points.length - 1, 0));
+  const safeIndex =
+    effectivePreset === 'v2'
+      ? Math.min(Math.round(v2Cursor), Math.max(points.length - 1, 0))
+      : Math.min(index, Math.max(points.length - 1, 0));
+  const activeV2Point = effectivePreset === 'v2' ? v2Points[safeIndex] : undefined;
   const point = points[safeIndex];
   const estimated = point?.estimated ?? [];
   const missingProfile =
@@ -164,8 +281,13 @@ export function TwinPage() {
     (!profile.heightCm && estimated.includes('height_cm')) ||
     (!profile.ageYears && estimated.includes('age_years'));
 
-  if (loading && !active) return <Loading label={t('twinLoading')} />;
-  if (!active || !point) {
+  const updateProfile = (changes: Partial<typeof profile>) =>
+    setProfile((current) => ({ ...current, ...changes }));
+
+  if (loading && ((effectivePreset === 'v2' && !v2Response) || (effectivePreset !== 'v2' && !active))) {
+    return <Loading label={t('twinLoading')} />;
+  }
+  if ((effectivePreset !== 'v2' && !active) || !point) {
     return (
       <div className="space-y-4">
         <h1 className="text-2xl font-semibold text-white">{t('twinTitle')}</h1>
@@ -174,24 +296,21 @@ export function TwinPage() {
         ) : (
           <p className="text-sm text-slate-300">{t('twinNoData')}</p>
         )}
-        <div className="flex gap-2">
-          {(['study', 'studio'] as TwinPreset[]).map((preset) => (
+        <div className="flex flex-wrap gap-2">
+          {((demoMode ? ['study', 'studio'] : ['study', 'studio', 'v2']) as TwinPreset[]).map((preset) => (
             <button
               key={preset}
               type="button"
               onClick={() => updateProfile({ preset })}
               className="rounded-md border border-slate-700 px-3 py-1 text-sm text-slate-300"
             >
-              {t(preset === 'study' ? 'twinStudy' : 'twinStudio')}
+              {t(preset === 'study' ? 'twinStudy' : preset === 'studio' ? 'twinStudio' : 'twinV2')}
             </button>
           ))}
         </div>
       </div>
     );
   }
-
-  const updateProfile = (changes: Partial<typeof profile>) =>
-    setProfile((current) => ({ ...current, ...changes }));
 
   const toggleCallout = (id: string) =>
     updateProfile({
@@ -210,21 +329,41 @@ export function TwinPage() {
 
       <div className="grid gap-4 lg:grid-cols-[1fr_260px]">
         <div className="relative overflow-hidden rounded-xl">
-          <TwinScene
-            modelUrl={active.assetUrl}
-            hairUrl={active.hairUrl}
-            point={point}
-            reference={active.response.reference}
-            profile={profile}
-            ariaLabel={t('twinSceneAlt')}
-            fallbackLabel={t('twinFallback')}
-          />
+          {effectivePreset === 'v2' ? (
+            <TwinDeltaScene
+              baseMeshUrl={api.twinBaseMeshUrl(presentation)}
+              points={v2Points}
+              cursor={v2Cursor}
+              skinColor={profile.skin}
+              autoRotate={profile.autoRotate}
+              showHeatmap={showHeatmap}
+              cameraPreset={cameraPreset}
+              ariaLabel={t('twinSceneAlt')}
+              fallbackLabel={t('twinFallback')}
+            />
+          ) : active ? (
+            <TwinScene
+              modelUrl={active.assetUrl}
+              hairUrl={active.hairUrl}
+              point={point}
+              reference={active.response.reference}
+              profile={profile}
+              ariaLabel={t('twinSceneAlt')}
+              fallbackLabel={t('twinFallback')}
+            />
+          ) : null}
           {error ? (
             <p className="absolute left-2 top-2 z-10 rounded-md border border-red-500/40 bg-red-950/80 px-2 py-1 text-xs text-red-200">
               {error}
             </p>
           ) : null}
           <CalloutLayer point={point} enabled={profile.callouts} />
+          {effectivePreset === 'v2' && activeV2Point ? (
+            <div className="absolute right-2 top-2 z-10 rounded-md border border-sky-400/40 bg-slate-950/80 px-2.5 py-1 text-xs text-sky-200">
+              {t('twinTierLabel')}: <strong>{activeV2Point.state.composition_tier} · {activeV2Point.state.geometry_tier}</strong>
+              <span className="ml-2 text-slate-400">({v2Response?.engine})</span>
+            </div>
+          ) : null}
           {point.model_approximate ? (
             <p className="absolute bottom-2 left-2 right-2 rounded-md border border-amber-500/40 bg-amber-950/70 px-2 py-1 text-xs text-amber-200">
               {t('twinApprox')}
@@ -235,24 +374,91 @@ export function TwinPage() {
         <aside className="space-y-4 rounded-xl border border-slate-800 bg-slate-900/40 p-4 text-sm">
           <div>
             <p className="text-xs uppercase tracking-wide text-slate-400">{t('twinPreset')}</p>
-            <div className="mt-2 flex gap-2">
-              {(['study', 'studio'] as TwinPreset[]).map((preset) => (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {((demoMode ? ['study', 'studio'] : ['study', 'studio', 'v2']) as TwinPreset[]).map((preset) => (
                 <button
                   key={preset}
                   type="button"
-                  onClick={() => updateProfile({ preset })}
-                  aria-pressed={profile.preset === preset}
+                  onClick={() => {
+                    setPlaying(false);
+                    updateProfile({ preset });
+                  }}
+                  aria-pressed={effectivePreset === preset}
                   className={`rounded-md border px-2 py-1 text-xs ${
-                    profile.preset === preset
+                    effectivePreset === preset
                       ? 'border-sky-400/60 bg-sky-500/15 text-sky-200'
                       : 'border-slate-700 text-slate-400'
                   }`}
                 >
-                  {t(preset === 'study' ? 'twinStudy' : 'twinStudio')}
+                  {t(preset === 'study' ? 'twinStudy' : preset === 'studio' ? 'twinStudio' : 'twinV2')}
                 </button>
               ))}
             </div>
           </div>
+
+          {effectivePreset === 'v2' ? (
+            <div className="space-y-2 rounded-md border border-slate-800 bg-slate-950/50 p-2">
+              <label className="flex items-center gap-2 text-xs text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={useFiltered}
+                  onChange={(event) => setUseFiltered(event.target.checked)}
+                />
+                {useFiltered ? t('twinFiltered') : t('twinRaw')}
+              </label>
+              <label className="flex items-center gap-2 text-xs text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={showHeatmap}
+                  onChange={(event) => setShowHeatmap(event.target.checked)}
+                />
+                {t('twinHeatmap')}
+              </label>
+              <div className="flex flex-wrap gap-1 pt-1">
+                {(
+                  [
+                    ['front', 'twinCamFront'],
+                    ['threeq', 'twinCamThreeQ'],
+                    ['side', 'twinCamSide'],
+                    ['back', 'twinCamBack'],
+                  ] as const
+                ).map(([cam, labelKey]) => (
+                  <button
+                    key={cam}
+                    type="button"
+                    onClick={() => setCameraPreset(cam)}
+                    aria-pressed={cameraPreset === cam}
+                    className={`rounded border px-2 py-0.5 text-[11px] ${
+                      cameraPreset === cam
+                        ? 'border-sky-400/60 bg-sky-500/15 text-sky-200'
+                        : 'border-slate-700 text-slate-400'
+                    }`}
+                  >
+                    {t(labelKey)}
+                  </button>
+                ))}
+              </div>
+              {activeV2Point ? (
+                <div className="border-t border-slate-800 pt-2 text-[11px] text-slate-300">
+                  <p className="mb-1 text-slate-400">{t('twinUncertainty')}</p>
+                  {(['waist_cm', 'hip_cm', 'chest_cm', 'volume_l'] as const).map((mkey) => {
+                    const val = activeV2Point.achieved[mkey];
+                    const sd = activeV2Point.uncertainty_sd[mkey];
+                    if (val === undefined) return null;
+                    const unit = mkey === 'volume_l' ? 'L' : 'cm';
+                    return (
+                      <div key={mkey} className="flex justify-between font-mono">
+                        <span className="text-slate-400">{mkey.replace('_', ' ')}</span>
+                        <span>
+                          {val.toFixed(1)} {sd !== undefined ? `± ${sd.toFixed(1)}` : ''} {unit}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
 
           <div>
             <p className="text-xs uppercase tracking-wide text-slate-400">{t('twinPresentation')}</p>
@@ -428,6 +634,15 @@ export function TwinPage() {
 
       <section className="rounded-xl border border-slate-800 bg-slate-900/40 p-4">
         <div className="flex flex-wrap items-center gap-4">
+          {effectivePreset === 'v2' && points.length > 1 ? (
+            <button
+              type="button"
+              onClick={() => setPlaying((p) => !p)}
+              className="rounded-md border border-sky-400/50 bg-sky-500/15 px-3 py-1 text-xs text-sky-200"
+            >
+              {t(playing ? 'twinPause' : 'twinPlay')}
+            </button>
+          ) : null}
           <label htmlFor="twin-date" className="text-xs uppercase tracking-wide text-slate-400">
             {t('twinDate')}
           </label>
@@ -436,8 +651,17 @@ export function TwinPage() {
             type="range"
             min={0}
             max={Math.max(points.length - 1, 0)}
-            value={safeIndex}
-            onChange={(event) => setIndex(Number(event.target.value))}
+            step={effectivePreset === 'v2' ? 0.05 : 1}
+            value={effectivePreset === 'v2' ? v2Cursor : safeIndex}
+            onChange={(event) => {
+              const val = Number(event.target.value);
+              if (effectivePreset === 'v2') {
+                setPlaying(false);
+                setV2Cursor(val);
+              } else {
+                setIndex(val);
+              }
+            }}
             className="min-w-[220px] flex-1"
           />
           <output htmlFor="twin-date" className="font-mono text-sm text-sky-200">
