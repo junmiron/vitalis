@@ -54,7 +54,6 @@ interface ActiveTwinModel {
   preset: TwinPreset;
   response: BodyModelResponse;
   assetUrl: string;
-  hairUrl?: string;
 }
 
 function assetUrlFor(preset: TwinPreset, presentation: TwinPresentation): string {
@@ -192,7 +191,6 @@ export function TwinPage() {
           preset: effectivePreset,
           response: body,
           assetUrl: assetUrlFor(effectivePreset, presentation),
-          hairUrl: hairUrlFor(effectivePreset, presentation, profile.hairStyle),
         });
         setReferenceLink(reference.sources[0]?.url ?? null);
         setLoading(false);
@@ -212,7 +210,6 @@ export function TwinPage() {
     profile.hipCm,
     profile.waistCm,
     profile.chestCm,
-    profile.hairStyle,
     useFiltered,
     presentation,
     lang,
@@ -231,12 +228,13 @@ export function TwinPage() {
     return rows.filter((pt) => new Date(`${pt.date}T00:00:00Z`).getTime() >= cutoff);
   }, [v2Response, range]);
 
-  useEffect(() => {
-    setV2Cursor((prev) => Math.min(prev, Math.max(v2Points.length - 1, 0)));
-  }, [v2Points.length]);
+  const matchedV2Points = useMemo<TwinDeltaPointOut[]>(
+    () => (v2Response?.presentation === presentation ? v2Points : []),
+    [v2Response, presentation, v2Points],
+  );
 
   useEffect(() => {
-    if (!playing || effectivePreset !== 'v2' || v2Points.length < 2) return;
+    if (!playing || effectivePreset !== 'v2' || matchedV2Points.length < 2) return;
     let rafId = 0;
     let lastTs = 0;
     const step = (ts: number) => {
@@ -244,19 +242,19 @@ export function TwinPage() {
       const dt = (ts - lastTs) / 1000;
       lastTs = ts;
       setV2Cursor((prev) => {
-        const next = prev + dt * Math.max(0.8, v2Points.length / 7);
-        return next > v2Points.length - 1 ? 0 : next;
+        const next = prev + dt * Math.max(0.8, matchedV2Points.length / 7);
+        return next > matchedV2Points.length - 1 ? 0 : next;
       });
       rafId = requestAnimationFrame(step);
     };
     rafId = requestAnimationFrame(step);
     return () => cancelAnimationFrame(rafId);
-  }, [playing, effectivePreset, v2Points.length]);
+  }, [playing, effectivePreset, matchedV2Points.length]);
 
   const model = active?.response ?? null;
   const points = useMemo<TwinPointRow[]>(() => {
     if (effectivePreset === 'v2') {
-      return v2Points.map(deltaPointToTwinRow);
+      return matchedV2Points.map(deltaPointToTwinRow);
     }
     const rows = model?.points ?? [];
     if (rows.length === 0) return [];
@@ -268,13 +266,14 @@ export function TwinPage() {
       const time = new Date(`${point.date}T00:00:00Z`).getTime();
       return time >= cutoff;
     });
-  }, [effectivePreset, v2Points, model, range]);
+  }, [effectivePreset, matchedV2Points, model, range]);
 
+  const clampedV2Cursor = Math.min(Math.max(v2Cursor, 0), Math.max(points.length - 1, 0));
   const safeIndex =
     effectivePreset === 'v2'
-      ? Math.min(Math.round(v2Cursor), Math.max(points.length - 1, 0))
+      ? Math.min(Math.round(clampedV2Cursor), Math.max(points.length - 1, 0))
       : Math.min(index, Math.max(points.length - 1, 0));
-  const activeV2Point = effectivePreset === 'v2' ? v2Points[safeIndex] : undefined;
+  const activeV2Point = effectivePreset === 'v2' ? matchedV2Points[safeIndex] : undefined;
   const point = points[safeIndex];
   const estimated = point?.estimated ?? [];
   const missingProfile =
@@ -338,8 +337,8 @@ export function TwinPage() {
               baseMeshUrl={api.twinBaseMeshUrl(presentation)}
               studioAssetUrl={assetUrlFor('studio', presentation)}
               hairUrl={hairUrlFor(effectivePreset, presentation, profile.hairStyle)}
-              points={v2Points}
-              cursor={v2Cursor}
+              points={matchedV2Points}
+              cursor={clampedV2Cursor}
               skinColor={profile.skin}
               hairColor={profile.hair}
               eyeColor={profile.eyes}
@@ -352,7 +351,7 @@ export function TwinPage() {
           ) : active ? (
             <TwinScene
               modelUrl={active.assetUrl}
-              hairUrl={active.hairUrl}
+              hairUrl={hairUrlFor(active.preset, presentation, profile.hairStyle)}
               point={point}
               reference={active.response.reference}
               profile={profile}
@@ -660,7 +659,7 @@ export function TwinPage() {
             min={0}
             max={Math.max(points.length - 1, 0)}
             step={effectivePreset === 'v2' ? 0.05 : 1}
-            value={effectivePreset === 'v2' ? v2Cursor : safeIndex}
+            value={effectivePreset === 'v2' ? clampedV2Cursor : safeIndex}
             onChange={(event) => {
               const val = Number(event.target.value);
               if (effectivePreset === 'v2') {

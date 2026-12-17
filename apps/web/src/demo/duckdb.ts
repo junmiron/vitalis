@@ -53,7 +53,10 @@ async function connect(): Promise<AsyncDuckDBConnection> {
 
 export async function queryDemo<T>(sql: string): Promise<T[]> {
   if (!demoMode) throw new Error('DuckDB-WASM demo is not enabled');
-  connectionPromise ??= connect();
+  connectionPromise ??= connect().catch((err) => {
+    connectionPromise = null;
+    throw err;
+  });
   const connection = await connectionPromise;
   const table = await connection.query(sql);
   return table.toArray().map((row) => {

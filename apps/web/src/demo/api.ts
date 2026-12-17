@@ -104,13 +104,7 @@ function healthPayload(): HealthResponse {
 
 export const demoApi: NativeApi = {
   healthz: async () => healthPayload(),
-  async metrics(): Promise<MetricBrief[]> {
-    const { queryDemo } = await import('./duckdb');
-    const rows = await queryDemo<MetricBrief>(
-      "SELECT metric_id, label_en, label_es, category, COALESCE(loinc_code, '') AS loinc_code, ucum_unit FROM metric ORDER BY metric_id",
-    );
-    return rows.length > 0 ? rows : staged<MetricBrief[]>('/v1/catalog/metrics');
-  },
+  metrics: () => staged<MetricBrief[]>('/v1/catalog/metrics'),
   overview: (windowDays = 90) =>
     staged<OverviewResponse>(`/v1/analytics/overview?window_days=${windowDays}`),
   refreshAnalysis: (windowDays = 90) =>
