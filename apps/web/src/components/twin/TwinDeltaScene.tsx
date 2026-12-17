@@ -579,7 +579,7 @@ function syncAttachments(handle: DeltaSceneHandle, props: FrameProps): void {
           garment.rawBasePos,
           handle.studioYShift,
           scaleFactor,
-          crossModel ? 0.002 : undefined,
+          crossModel ? 0.004 : undefined,
         );
       }
     }
