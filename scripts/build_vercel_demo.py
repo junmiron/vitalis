@@ -10,7 +10,9 @@ No live service, personal data or LLM is involved.
 
 from __future__ import annotations
 
+import argparse
 import json
+import os
 import shutil
 import tempfile
 from pathlib import Path
@@ -49,6 +51,22 @@ def _key(text: str) -> str:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--engine",
+        choices=("auto", "anny", "studio_morph"),
+        default="auto",
+        help="Twin v2 engine used to precompute base GLBs and deltas (default: auto).",
+    )
+    args = parser.parse_args()
+
+    default_anny_cache = (
+        Path(os.environ["ANNY_CACHE_DIR"])
+        if os.environ.get("ANNY_CACHE_DIR")
+        else (REPO_ROOT / "var" / "tools" / "anny-cache")
+    )
+    anny_cache_dir = default_anny_cache if default_anny_cache.is_dir() else None
+
     TABLES.mkdir(parents=True, exist_ok=True)
     shutil.rmtree(TWINS_DELTAS_DIR, ignore_errors=True)
     TWINS_DELTAS_DIR.mkdir(parents=True, exist_ok=True)
@@ -58,6 +76,7 @@ def main() -> None:
             data_dir=Path(tmp),
             db_path=Path(tmp) / "demo.duckdb",
             twin_assets_dir=REPO_ROOT / "apps" / "web" / "src" / "assets",
+            anny_cache_dir=anny_cache_dir,
             lms_base_url="http://127.0.0.1:1/v1",
             lms_timeout_s=1.0,
         )
@@ -130,9 +149,10 @@ def main() -> None:
                     )
 
             delta_files_written = 0
+            resolved_engine = args.engine
             for presentation in ("masculine", "feminine"):
                 base_resp = client.get(
-                    f"/v1/twins/base-mesh?presentation={presentation}&engine=studio_morph"
+                    f"/v1/twins/base-mesh?presentation={presentation}&engine={args.engine}"
                 )
                 base_resp.raise_for_status()
                 (TWINS_DIR / f"base-{presentation}.glb").write_bytes(base_resp.content)
@@ -141,10 +161,11 @@ def main() -> None:
                     tl_resp = client.get(
                         f"/v1/twins/timeline?presentation={presentation}"
                         f"&window_days=3650&max_points={TWIN_V2_MAX_POINTS}"
-                        f"&use_filtered={uf}&engine=studio_morph"
+                        f"&use_filtered={uf}&engine={args.engine}"
                     )
                     tl_resp.raise_for_status()
                     tl_payload = tl_resp.json()
+                    resolved_engine = tl_payload["engine"]
                     responses[
                         f"/v1/twins/timeline?presentation={presentation}&use_filtered={uf}"
                     ] = tl_payload
@@ -214,7 +235,9 @@ def main() -> None:
     )
     print(f"wrote {PUBLIC / 'responses.json'} ({len(responses)} responses)")
     print(f"wrote {PUBLIC / 'assistant.json'} ({len(staged)} staged answers)")
-    print(f"wrote {TWINS_DIR} (2 base GLBs, {delta_files_written} delta .bin files)")
+    print(
+        f"wrote {TWINS_DIR} (engine={resolved_engine}, 2 base GLBs, {delta_files_written} delta .bin files)"
+    )
 
 
 if __name__ == "__main__":
