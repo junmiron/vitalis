@@ -6,6 +6,9 @@ export interface HeadMetrics {
   radius: number;
   minY: number;
   height: number;
+  craniumIndices: Uint32Array;
+  craniumMin: [number, number, number];
+  craniumMax: [number, number, number];
 }
 
 export interface GarmentBinding {
@@ -15,7 +18,35 @@ export interface GarmentBinding {
   sqrtArea0: Float32Array;
 }
 
-/** Collect top-12% head vertices and compute centroid, RMS radius, and bounds. */
+function computeSubsetBounds(
+  positions: ArrayLike<number>,
+  indices: ArrayLike<number>,
+): { min: [number, number, number]; max: [number, number, number] } {
+  if (indices.length === 0) {
+    return { min: [0, 0, 0], max: [1e-4, 1e-4, 1e-4] };
+  }
+  let minX = Infinity;
+  let minY = Infinity;
+  let minZ = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  let maxZ = -Infinity;
+  for (let k = 0; k < indices.length; k++) {
+    const off = indices[k] * 3;
+    const x = positions[off];
+    const y = positions[off + 1];
+    const z = positions[off + 2];
+    if (x < minX) minX = x;
+    if (y < minY) minY = y;
+    if (z < minZ) minZ = z;
+    if (x > maxX) maxX = x;
+    if (y > maxY) maxY = y;
+    if (z > maxZ) maxZ = z;
+  }
+  return { min: [minX, minY, minZ], max: [maxX, maxY, maxZ] };
+}
+
+/** Collect top-12% head and top-9% cranium vertices with centroid, RMS radius, and bounds. */
 export function computeHeadMetrics(positions: ArrayLike<number>): HeadMetrics {
   const nVerts = Math.floor(positions.length / 3);
   if (nVerts === 0) {
@@ -25,6 +56,9 @@ export function computeHeadMetrics(positions: ArrayLike<number>): HeadMetrics {
       radius: 1e-4,
       minY: 0,
       height: 1e-4,
+      craniumIndices: new Uint32Array(0),
+      craniumMin: [0, 0, 0],
+      craniumMax: [1e-4, 1e-4, 1e-4],
     };
   }
 
@@ -36,20 +70,25 @@ export function computeHeadMetrics(positions: ArrayLike<number>): HeadMetrics {
     if (y > maxY) maxY = y;
   }
   const height = Math.max(maxY - minY, 1e-4);
-  const threshold = minY + height * 0.88;
+  const headThreshold = minY + height * 0.88;
+  const craniumThreshold = minY + height * 0.91;
 
   const indices: number[] = [];
+  const craniumList: number[] = [];
   let sumX = 0;
   let sumY = 0;
   let sumZ = 0;
   for (let i = 0; i < nVerts; i++) {
     const idx = i * 3;
     const y = positions[idx + 1];
-    if (y > threshold) {
+    if (y > headThreshold) {
       indices.push(i);
       sumX += positions[idx];
       sumY += y;
       sumZ += positions[idx + 2];
+    }
+    if (y > craniumThreshold) {
+      craniumList.push(i);
     }
   }
 
@@ -67,6 +106,8 @@ export function computeHeadMetrics(positions: ArrayLike<number>): HeadMetrics {
     sumSqDist += dx * dx + dy * dy + dz * dz;
   }
   const radius = Math.max(Math.sqrt(sumSqDist / count), 1e-4);
+  const craniumIndices = new Uint32Array(craniumList);
+  const craniumBounds = computeSubsetBounds(positions, craniumIndices);
 
   return {
     headIndices: new Uint32Array(indices),
@@ -74,6 +115,9 @@ export function computeHeadMetrics(positions: ArrayLike<number>): HeadMetrics {
     radius,
     minY,
     height,
+    craniumIndices,
+    craniumMin: craniumBounds.min,
+    craniumMax: craniumBounds.max,
   };
 }
 
@@ -117,6 +161,53 @@ export function applyHeadTransform(
     cx1 - s * studioHead.centroid[0],
     cy1 - s * studioHead.centroid[1],
     cz1 - s * studioHead.centroid[2],
+  );
+}
+
+/** Align hair overlay anisotropically using top-9% cranium bounds and crown-top anchor. */
+export function applyHairTransform(
+  deformedBodyPos: ArrayLike<number>,
+  bodyHead: HeadMetrics,
+  studioHead: HeadMetrics,
+  group: THREE.Group,
+  crossModel: boolean,
+): void {
+  if (bodyHead.craniumIndices.length === 0 || studioHead.craniumIndices.length === 0) return;
+
+  const { min: aMin, max: aMax } = computeSubsetBounds(deformedBodyPos, bodyHead.craniumIndices);
+  const sMin = studioHead.craniumMin;
+  const sMax = studioHead.craniumMax;
+
+  const sSizeX = Math.max(sMax[0] - sMin[0], 1e-4);
+  const sSizeY = Math.max(sMax[1] - sMin[1], 1e-4);
+  const sSizeZ = Math.max(sMax[2] - sMin[2], 1e-4);
+
+  const aSizeX = Math.max(aMax[0] - aMin[0], 1e-4);
+  const aSizeY = Math.max(aMax[1] - aMin[1], 1e-4);
+  const aSizeZ = Math.max(aMax[2] - aMin[2], 1e-4);
+
+  const inflateX = crossModel ? 1.06 : 1;
+  const inflateY = crossModel ? 1.06 : 1;
+  const inflateZ = crossModel ? 1.07 : 1;
+  const crownLift = crossModel ? 0.008 : 0;
+
+  const sx = (aSizeX / sSizeX) * inflateX;
+  const sy = (aSizeY / sSizeY) * inflateY;
+  const sz = (aSizeZ / sSizeZ) * inflateZ;
+
+  const sAnchorX = (sMin[0] + sMax[0]) / 2;
+  const sAnchorY = sMax[1];
+  const sAnchorZ = (sMin[2] + sMax[2]) / 2;
+
+  const aAnchorX = (aMin[0] + aMax[0]) / 2;
+  const aAnchorY = aMax[1] + crownLift;
+  const aAnchorZ = (aMin[2] + aMax[2]) / 2;
+
+  group.scale.set(sx, sy, sz);
+  group.position.set(
+    aAnchorX - sx * sAnchorX,
+    aAnchorY - sy * sAnchorY,
+    aAnchorZ - sz * sAnchorZ,
   );
 }
 

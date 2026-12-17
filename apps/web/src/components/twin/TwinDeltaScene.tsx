@@ -6,6 +6,7 @@ import { api, type TwinDeltaPointOut } from '../../api/client';
 import { prefersReducedMotion } from '../../charts/theme';
 import {
   applyGarmentBinding,
+  applyHairTransform,
   applyHeadTransform,
   bindGarmentToBody,
   computeHeadMetrics,
@@ -690,7 +691,14 @@ function applyDeltaFrame(
       applyHeadTransform(activeBodyPos, handle.bodyHead, handle.studioHead, handle.eyesGroup);
     }
     if (handle.hairGroup) {
-      applyHeadTransform(activeBodyPos, handle.bodyHead, handle.studioHead, handle.hairGroup);
+      const crossModel = Math.abs(handle.bodyHead.height / handle.studioHead.height - 1) > 1e-3;
+      applyHairTransform(
+        activeBodyPos,
+        handle.bodyHead,
+        handle.studioHead,
+        handle.hairGroup,
+        crossModel,
+      );
     }
   }
 }
