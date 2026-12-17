@@ -118,7 +118,7 @@ export function TwinPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [profile, setProfile] = useState(() => loadTwinProfile());
-  const effectivePreset: TwinPreset = demoMode && profile.preset === 'v2' ? 'study' : profile.preset;
+  const effectivePreset: TwinPreset = profile.preset;
   const presentation = resolvedPresentation(profile);
   const [showProfile, setShowProfile] = useState(false);
   const [range, setRange] = useState<RangeKey>('all');
@@ -232,6 +232,10 @@ export function TwinPage() {
   }, [v2Response, range]);
 
   useEffect(() => {
+    setV2Cursor((prev) => Math.min(prev, Math.max(v2Points.length - 1, 0)));
+  }, [v2Points.length]);
+
+  useEffect(() => {
     if (!playing || effectivePreset !== 'v2' || v2Points.length < 2) return;
     let rafId = 0;
     let lastTs = 0;
@@ -297,7 +301,7 @@ export function TwinPage() {
           <p className="text-sm text-slate-300">{t('twinNoData')}</p>
         )}
         <div className="flex flex-wrap gap-2">
-          {((demoMode ? ['study', 'studio'] : ['study', 'studio', 'v2']) as TwinPreset[]).map((preset) => (
+          {(['study', 'studio', 'v2'] as TwinPreset[]).map((preset) => (
             <button
               key={preset}
               type="button"
@@ -375,7 +379,7 @@ export function TwinPage() {
           <div>
             <p className="text-xs uppercase tracking-wide text-slate-400">{t('twinPreset')}</p>
             <div className="mt-2 flex flex-wrap gap-2">
-              {((demoMode ? ['study', 'studio'] : ['study', 'studio', 'v2']) as TwinPreset[]).map((preset) => (
+              {(['study', 'studio', 'v2'] as TwinPreset[]).map((preset) => (
                 <button
                   key={preset}
                   type="button"
@@ -676,6 +680,8 @@ export function TwinPage() {
               onClick={() => {
                 setRange(item.key);
                 setIndex(0);
+                setV2Cursor(0);
+                setPlaying(false);
               }}
               aria-pressed={range === item.key}
               className={`rounded-md border px-2 py-1 text-xs ${

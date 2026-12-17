@@ -11,6 +11,7 @@ No live service, personal data or LLM is involved.
 from __future__ import annotations
 
 import json
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -22,6 +23,9 @@ from vitalis.api.main import create_app
 WEB = REPO_ROOT / "apps" / "web"
 PUBLIC = WEB / "public" / "demo"
 TABLES = PUBLIC / "tables"
+TWINS_DIR = PUBLIC / "twins"
+TWINS_DELTAS_DIR = TWINS_DIR / "deltas"
+TWIN_V2_MAX_POINTS = 12
 WINDOWS = (30, 60, 90, 180, 365)
 STARTERS_EN = [
     "In the month with my highest recorded VO2 max, what were my body composition measurements (weight, body fat %, muscle mass) and my closest lab HDL value? Show the data visually too.",
@@ -46,11 +50,14 @@ def _key(text: str) -> str:
 
 def main() -> None:
     TABLES.mkdir(parents=True, exist_ok=True)
+    shutil.rmtree(TWINS_DELTAS_DIR, ignore_errors=True)
+    TWINS_DELTAS_DIR.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="vitalis-vercel-demo-") as tmp:
         settings = Settings(
             _env_file=None,
             data_dir=Path(tmp),
             db_path=Path(tmp) / "demo.duckdb",
+            twin_assets_dir=REPO_ROOT / "apps" / "web" / "src" / "assets",
             lms_base_url="http://127.0.0.1:1/v1",
             lms_timeout_s=1.0,
         )
@@ -122,6 +129,34 @@ def main() -> None:
                         "&window_days=3650&max_points=400"
                     )
 
+            delta_files_written = 0
+            for presentation in ("masculine", "feminine"):
+                base_resp = client.get(
+                    f"/v1/twins/base-mesh?presentation={presentation}&engine=studio_morph"
+                )
+                base_resp.raise_for_status()
+                (TWINS_DIR / f"base-{presentation}.glb").write_bytes(base_resp.content)
+                for use_filtered in (True, False):
+                    uf = "true" if use_filtered else "false"
+                    tl_resp = client.get(
+                        f"/v1/twins/timeline?presentation={presentation}"
+                        f"&window_days=3650&max_points={TWIN_V2_MAX_POINTS}"
+                        f"&use_filtered={uf}&engine=studio_morph"
+                    )
+                    tl_resp.raise_for_status()
+                    tl_payload = tl_resp.json()
+                    responses[
+                        f"/v1/twins/timeline?presentation={presentation}&use_filtered={uf}"
+                    ] = tl_payload
+                    for pt in tl_payload["points"]:
+                        delta_key = pt["delta_key"]
+                        delta_path = TWINS_DELTAS_DIR / f"{delta_key}.bin"
+                        if not delta_path.exists():
+                            delta_resp = client.get(f"/v1/twins/deltas/{delta_key}")
+                            delta_resp.raise_for_status()
+                            delta_path.write_bytes(delta_resp.content)
+                            delta_files_written += 1
+
             staged: dict[str, dict] = {}
             for language, starters in (("en", STARTERS_EN), ("es", STARTERS_ES)):
                 for question in starters:
@@ -179,6 +214,7 @@ def main() -> None:
     )
     print(f"wrote {PUBLIC / 'responses.json'} ({len(responses)} responses)")
     print(f"wrote {PUBLIC / 'assistant.json'} ({len(staged)} staged answers)")
+    print(f"wrote {TWINS_DIR} (2 base GLBs, {delta_files_written} delta .bin files)")
 
 
 if __name__ == "__main__":

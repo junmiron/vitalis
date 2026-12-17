@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from vitalis.twin.deltas import decode_int16_delta, read_glb_mesh
+
 ROOT = Path(__file__).resolve().parents[1]
 DEMO = ROOT / "apps" / "web" / "public" / "demo"
 
@@ -42,3 +44,28 @@ def test_staged_answers_are_complete_and_labelled() -> None:
         else:
             assert response["mode"] == "deterministic"
             assert response["research_preview_payload"] is None
+
+
+def test_demo_twin_v2_fixtures_exist_and_decode() -> None:
+    responses = json.loads((DEMO / "responses.json").read_text(encoding="utf-8"))
+    for presentation in ("masculine", "feminine"):
+        base_path = DEMO / "twins" / f"base-{presentation}.glb"
+        assert base_path.is_file(), base_path
+        base_verts, _, _ = read_glb_mesh(base_path, mesh_name="body")
+        assert len(base_verts) > 0
+        for use_filtered in ("true", "false"):
+            key = f"/v1/twins/timeline?presentation={presentation}&use_filtered={use_filtered}"
+            timeline = responses.get(key)
+            assert isinstance(timeline, dict), key
+            points = timeline["points"]
+            assert len(points) >= 2
+            assert timeline["vertex_count"] == len(base_verts)
+            expected_bytes = timeline["vertex_count"] * 3 * 2
+            for pt in points:
+                delta_path = DEMO / "twins" / "deltas" / f"{pt['delta_key']}.bin"
+                assert delta_path.is_file(), delta_path
+                assert delta_path.stat().st_size == expected_bytes
+            for pt in (points[0], points[-1]):
+                raw = (DEMO / "twins" / "deltas" / f"{pt['delta_key']}.bin").read_bytes()
+                decoded = decode_int16_delta(raw, pt["delta_scale"], timeline["vertex_count"])
+                assert decoded.shape == (timeline["vertex_count"], 3)
