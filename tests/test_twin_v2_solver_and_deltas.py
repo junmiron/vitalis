@@ -177,3 +177,22 @@ def test_studio_morph_adapter_inverse_solver_and_out_of_envelope(tmp_path: Path)
     res_tall, _ = solver.solve(build_physical_targets(tall), max_nfev=12)
     assert res_tall.out_of_envelope is True
     assert abs(res_tall.achieved["height_cm"] - 235.0) < 1.0
+
+    # High-muscle athletic state must preserve positive muscle_global
+    athletic = estimate_body_states(
+        [
+            DailyRawMetrics(
+                day=date(2026, 7, 1),
+                source_system="synthetic",
+                weight_kg=82.0,
+                height_cm=178.0,
+                body_fat_pct=15.0,
+                skeletal_muscle_kg=42.0,
+                circumferences_cm={"waist": 82.0},
+            )
+        ],
+        presentation="masculine",
+        age_years=30.0,
+    )[0]
+    res_ath, _ = solver.solve(build_physical_targets(athletic), max_nfev=24)
+    assert res_ath.theta["muscle_global"] > 0.2

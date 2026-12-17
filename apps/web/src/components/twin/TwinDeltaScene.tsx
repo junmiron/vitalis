@@ -71,6 +71,7 @@ interface DeltaSceneHandle {
   day0Key: string | null;
   colorAttr: THREE.BufferAttribute | null;
   deltas: Map<string, DeltaEntry>;
+  inFlightDeltas: Set<string>;
 }
 
 type FrameProps = Pick<
@@ -179,6 +180,7 @@ export function TwinDeltaScene({
       day0Key: null,
       colorAttr: null,
       deltas: new Map(),
+      inFlightDeltas: new Set(),
     };
     handleRef.current = handle;
 
@@ -384,54 +386,79 @@ export function TwinDeltaScene({
     };
   }, [hairUrl, baseMeshUrl, studioAssetUrl]);
 
-  // Fetch & cache quantized Int16 deltas for active timeline points
+  // Fetch & cache quantized Int16 deltas incrementally with bounded concurrency
   useEffect(() => {
     const handle = handleRef.current;
     if (!handle || points.length === 0) return;
     const ctrl = new AbortController();
-    let cancelled = false;
 
-    const missing = points.filter((p) => !handle.deltas.has(p.delta_key));
-    if (missing.length === 0) {
-      applyDeltaFrame(handle, propsRef.current);
-      return () => ctrl.abort();
+    const maxIdx = points.length - 1;
+    const clamped = Math.max(0, Math.min(maxIdx, propsRef.current.cursor));
+    const i0 = Math.floor(clamped);
+    const i1 = Math.min(maxIdx, i0 + 1);
+    const urgentIndices = [i0, i1, 0, maxIdx];
+    const seen = new Set<string>();
+    const prioritized: TwinDeltaPointOut[] = [];
+    for (const idx of urgentIndices) {
+      const pt = points[idx];
+      if (pt && !seen.has(pt.delta_key)) {
+        seen.add(pt.delta_key);
+        prioritized.push(pt);
+      }
+    }
+    for (const pt of points) {
+      if (!seen.has(pt.delta_key)) {
+        seen.add(pt.delta_key);
+        prioritized.push(pt);
+      }
     }
 
-    Promise.all(
-      missing.map(async (pt) => {
-        const resp = await fetch(api.twinDeltaUrl(pt.delta_key), { signal: ctrl.signal });
-        if (!resp.ok) throw new Error(`delta ${pt.delta_key} failed: ${resp.status}`);
-        const buf = await resp.arrayBuffer();
-        return { key: pt.delta_key, entry: { data: new Int16Array(buf), scale: pt.delta_scale } };
-      }),
-    )
-      .then((loaded) => {
-        if (cancelled) return;
-        for (const item of loaded) handle.deltas.set(item.key, item.entry);
-        applyDeltaFrame(handle, propsRef.current);
-      })
-      .catch(() => {
-        // Abort errors during rapid switches are ignored
-      });
+    void fetchDeltaQueue(
+      handle,
+      prioritized,
+      ctrl.signal,
+      () => propsRef.current,
+      () => handleRef.current === handle,
+    );
 
     return () => {
-      cancelled = true;
       ctrl.abort();
     };
   }, [points, baseMeshUrl, studioAssetUrl]);
 
   useEffect(() => {
     const handle = handleRef.current;
-    if (handle) {
-      applyDeltaFrame(handle, {
-        points,
-        cursor,
-        skinColor,
-        hairColor,
-        eyeColor,
-        autoRotate,
-        showHeatmap,
-      });
+    if (!handle) return;
+    const frameProps: FrameProps = {
+      points,
+      cursor,
+      skinColor,
+      hairColor,
+      eyeColor,
+      autoRotate,
+      showHeatmap,
+    };
+    applyDeltaFrame(handle, frameProps);
+
+    if (points.length > 0) {
+      const maxIdx = points.length - 1;
+      const clamped = Math.max(0, Math.min(maxIdx, cursor));
+      const i0 = Math.floor(clamped);
+      const i1 = Math.min(maxIdx, i0 + 1);
+      const urgent = [points[i0], points[i1], points[0]].filter(
+        (pt): pt is TwinDeltaPointOut =>
+          Boolean(pt) && !handle.deltas.has(pt.delta_key) && !handle.inFlightDeltas.has(pt.delta_key),
+      );
+      if (urgent.length > 0) {
+        const urgentCtrl = new AbortController();
+        void fetchDeltaQueue(
+          handle,
+          urgent,
+          urgentCtrl.signal,
+          () => propsRef.current,
+          () => handleRef.current === handle,
+        );
+      }
     }
   }, [points, cursor, skinColor, hairColor, eyeColor, autoRotate, showHeatmap]);
 
@@ -452,13 +479,13 @@ export function TwinDeltaScene({
       className="relative h-[min(70vh,620px)] w-full overflow-hidden rounded-xl border border-white/[0.08] bg-[#080c18]"
     >
       {showHeatmap ? (
-        <div className="pointer-events-none absolute bottom-3 left-3 z-10 flex items-center gap-2 rounded-md border border-white/10 bg-slate-950/80 px-2.5 py-1 text-[11px] text-slate-300">
-          <span>-5 cm</span>
+        <div className="pointer-events-none absolute left-2 top-2 z-10 flex items-center gap-2 rounded-md border border-white/10 bg-slate-950/80 px-2.5 py-1 text-[11px] text-slate-300">
+          <span>-2 cm</span>
           <span
             className="h-2 w-20 rounded-full"
             style={{ background: 'linear-gradient(90deg, #0ea5e9 0%, #d8c8bc 50%, #f59e0b 100%)' }}
           />
-          <span>+5 cm</span>
+          <span>+2 cm</span>
         </div>
       ) : null}
       {unavailable ? (
@@ -468,6 +495,66 @@ export function TwinDeltaScene({
       ) : null}
     </div>
   );
+}
+
+async function fetchDeltaQueue(
+  handle: DeltaSceneHandle,
+  queue: TwinDeltaPointOut[],
+  signal: AbortSignal,
+  getProps: () => FrameProps,
+  isAlive: () => boolean,
+): Promise<void> {
+  const unique: TwinDeltaPointOut[] = [];
+  const seen = new Set<string>();
+  for (const pt of queue) {
+    if (seen.has(pt.delta_key)) continue;
+    if (handle.deltas.has(pt.delta_key) || handle.inFlightDeltas.has(pt.delta_key)) continue;
+    seen.add(pt.delta_key);
+    unique.push(pt);
+  }
+  if (unique.length === 0) return;
+
+  let cursorIdx = 0;
+  const workerCount = Math.min(6, unique.length);
+  const workers = Array.from({ length: workerCount }, async () => {
+    while (!signal.aborted && isAlive()) {
+      const idx = cursorIdx++;
+      if (idx >= unique.length) break;
+      const pt = unique[idx];
+      if (handle.deltas.has(pt.delta_key) || handle.inFlightDeltas.has(pt.delta_key)) continue;
+      handle.inFlightDeltas.add(pt.delta_key);
+      try {
+        const resp = await fetch(api.twinDeltaUrl(pt.delta_key), { signal });
+        if (!resp.ok) continue;
+        const buf = await resp.arrayBuffer();
+        if (signal.aborted || !isAlive()) break;
+        handle.deltas.set(pt.delta_key, { data: new Int16Array(buf), scale: pt.delta_scale });
+        const cur = getProps();
+        if (cur.points.length > 0) {
+          const maxPt = cur.points.length - 1;
+          const clamped = Math.max(0, Math.min(maxPt, cur.cursor));
+          const i0 = Math.floor(clamped);
+          const i1 = Math.min(maxPt, i0 + 1);
+          if (
+            pt.delta_key === cur.points[0].delta_key ||
+            pt.delta_key === cur.points[i0].delta_key ||
+            pt.delta_key === cur.points[i1].delta_key
+          ) {
+            applyDeltaFrame(handle, cur);
+          }
+        }
+      } catch {
+        // Ignore individual fetch/abort failures so remaining deltas still load
+      } finally {
+        handle.inFlightDeltas.delete(pt.delta_key);
+      }
+    }
+  });
+
+  await Promise.all(workers);
+  if (!signal.aborted && isAlive()) {
+    applyDeltaFrame(handle, getProps());
+  }
 }
 
 function syncAttachments(handle: DeltaSceneHandle, props: FrameProps): void {
@@ -575,7 +662,7 @@ function applyDeltaFrame(
           const dy = arr[idx + 1] - day0[idx + 1];
           const dz = arr[idx + 2] - day0[idx + 2];
           const signedDisp = dx * baseNorm[idx] + dy * baseNorm[idx + 1] + dz * baseNorm[idx + 2];
-          const u = Math.max(-1, Math.min(1, signedDisp / 0.05));
+          const u = Math.max(-1, Math.min(1, signedDisp / 0.02));
           if (u < 0) {
             const w = -u;
             cArr[idx] = lerp(0.85, 0.06, w);

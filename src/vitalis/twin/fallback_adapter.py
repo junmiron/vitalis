@@ -34,7 +34,7 @@ class StudioMorphAdapter:
     """Pure-NumPy inverse-solvable adapter over committed `body-studio-<presentation>.glb`."""
 
     name = "studio_morph"
-    version = "studio-morph-v2.0"
+    version = "studio-morph-v2.1"
 
     def __init__(self, assets_dir: Path) -> None:
         self.assets_dir = Path(assets_dir)
@@ -66,26 +66,35 @@ class StudioMorphAdapter:
         base_verts, _, _ = self._load_presentation(targets.presentation_selected)
         base_h_cm = max(100.0, float(base_verts[:, 1].max() - base_verts[:, 1].min()) * 100.0)
         h_scale = max(0.80, min(1.20, targets.height_cm.value / base_h_cm))
-        bmi_shift = max(-0.8, min(0.8, (targets.bmi - 23.0) / 10.0))
-        m_ratio = targets.skeletal_muscle_ratio or 0.40
-        m_shift = max(-0.8, min(0.8, (m_ratio - 0.39) / 0.10))
+        is_fem = targets.presentation_selected == "feminine"
+        if targets.body_fat_pct is not None:
+            ref_bf = 23.0 if is_fem else 17.0
+            fat_shift = max(-0.85, min(0.85, (targets.body_fat_pct - ref_bf) / 14.0))
+        else:
+            fat_shift = max(-0.8, min(0.8, (targets.bmi - 23.0) / 10.0))
+
+        m_ratio = targets.skeletal_muscle_ratio or (0.34 if is_fem else 0.40)
+        ref_m = 0.34 if is_fem else 0.40
+        m_shift = max(-0.5, min(0.85, (m_ratio - ref_m) / 0.12))
 
         mu = np.array(
             [
                 h_scale,
-                bmi_shift * 0.4,
-                bmi_shift * 0.5,
-                bmi_shift * 0.3,
+                fat_shift * 0.65,
+                fat_shift * 0.65,
+                fat_shift * 0.55,
                 m_shift,
-                m_shift * 0.4,
+                m_shift * 0.75,
                 0.0,
                 0.0,
             ],
             dtype=np.float64,
         )
-        cov = np.diag([0.04, 0.35, 0.35, 0.30, 0.35, 0.30, 0.45, 0.45])
-        cov[1, 2] = cov[2, 1] = 0.12
-        cov[2, 4] = cov[4, 2] = -0.05
+        cov = np.diag([0.04, 0.14, 0.14, 0.05, 0.002, 0.004, 0.35, 0.30])
+        cov[1, 2] = cov[2, 1] = 0.137
+        cov[1, 3] = cov[3, 1] = 0.075
+        cov[2, 3] = cov[3, 2] = 0.075
+        cov[4, 5] = cov[5, 4] = 0.0022
         return mu, cov
 
     def generate(self, theta: np.ndarray, presentation: str) -> MeshData:
