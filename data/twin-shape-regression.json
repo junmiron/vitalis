@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "fixture": false,
-  "provenance": "Aggregate coefficients only: synthetic Anny 0.6.2 phenotype sweeps (topology=makehuman), muscle and stomach-tone sweeps, plus public MakeHuman/WHO priors. No personal data, no patient baselines and no model files are stored here.",
+  "provenance": "Aggregate coefficients only: synthetic Anny 0.6.2 phenotype sweeps (topology=makehuman), muscle and stomach-tone sweeps, a hip-scale-horiz-incr sweep for hip_reference_cm/hip_cm_per_unit, and public MakeHuman/WHO priors. chest_reference is the measured chest circumference (0.67-height band); chest_cm_per_unit is fixed at 15.0. No personal data, no patient baselines and no model files are stored here.",
   "by_sex": {
     "masculine": {
       "fat_base": {
@@ -15,7 +15,6 @@
       },
       "muscle_base": {
         "muscle_global": 1.0,
-        "muscle_chest": 1.0,
         "muscle_arm_l": 1.0,
         "muscle_arm_r": 1.0,
         "muscle_thigh_l": 1.0279,
@@ -32,7 +31,6 @@
       },
       "muscle_age": {
         "muscle_global": 0.1264,
-        "muscle_chest": 0.0,
         "muscle_arm_l": 1.0131,
         "muscle_arm_r": 1.0131,
         "muscle_thigh_l": -0.7603,
@@ -49,7 +47,6 @@
       },
       "muscle_hip": {
         "muscle_global": 0.0,
-        "muscle_chest": 0.0,
         "muscle_arm_l": 0.0,
         "muscle_arm_r": 0.0,
         "muscle_thigh_l": 0.0,
@@ -66,7 +63,6 @@
       },
       "muscle_muscle": {
         "muscle_global": -0.0793,
-        "muscle_chest": 0.0,
         "muscle_arm_l": -0.1555,
         "muscle_arm_r": -0.1555,
         "muscle_thigh_l": -0.003,
@@ -83,12 +79,15 @@
       },
       "muscle_tone": {
         "muscle_global": 0.0048,
-        "muscle_chest": 0.0,
         "muscle_arm_l": 0.0,
         "muscle_arm_r": 0.0,
         "muscle_thigh_l": 0.0,
         "muscle_thigh_r": 0.0
-      }
+      },
+      "hip_reference_cm": 89.4199,
+      "hip_cm_per_unit": 12.6381,
+      "chest_reference": 80.762,
+      "chest_cm_per_unit": 15.0
     },
     "feminine": {
       "fat_base": {
@@ -102,7 +101,6 @@
       },
       "muscle_base": {
         "muscle_global": 1.0,
-        "muscle_chest": 1.0,
         "muscle_arm_l": 1.0,
         "muscle_arm_r": 1.0,
         "muscle_thigh_l": 1.0333,
@@ -119,7 +117,6 @@
       },
       "muscle_age": {
         "muscle_global": 0.3277,
-        "muscle_chest": 0.0,
         "muscle_arm_l": 1.3128,
         "muscle_arm_r": 1.3128,
         "muscle_thigh_l": -0.6573,
@@ -136,7 +133,6 @@
       },
       "muscle_hip": {
         "muscle_global": 0.0,
-        "muscle_chest": 0.0,
         "muscle_arm_l": 0.0,
         "muscle_arm_r": 0.0,
         "muscle_thigh_l": 0.0,
@@ -153,7 +149,6 @@
       },
       "muscle_muscle": {
         "muscle_global": -0.1069,
-        "muscle_chest": 0.0,
         "muscle_arm_l": -0.1321,
         "muscle_arm_r": -0.1321,
         "muscle_thigh_l": -0.0817,
@@ -170,12 +165,15 @@
       },
       "muscle_tone": {
         "muscle_global": 0.0053,
-        "muscle_chest": 0.0,
         "muscle_arm_l": 0.0,
         "muscle_arm_r": 0.0,
         "muscle_thigh_l": 0.0,
         "muscle_thigh_r": 0.0
-      }
+      },
+      "hip_reference_cm": 88.1636,
+      "hip_cm_per_unit": 12.9504,
+      "chest_reference": 133.5069,
+      "chest_cm_per_unit": 15.0
     }
   }
 }

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import FrozenInstanceError
 from datetime import date
 from pathlib import Path
@@ -51,7 +52,9 @@ def test_calibration_fixture_is_complete() -> None:
     assert sum(calibration.fat_fractions.values()) == pytest.approx(1.0)
     assert sum(calibration.muscle_fractions.values()) == pytest.approx(1.0)
     assert all(
-        key.kg_per_unit > 0 for name, key in calibration.shape_keys.items() if name != "waist_taper"
+        key.kg_per_unit > 0
+        for name, key in calibration.shape_keys.items()
+        if name not in ("waist_taper", "hip_taper")
     )
     assert calibration.shape_keys["waist_taper"].kg_per_unit == 0.0
     assert calibration.shape_keys["waist_taper"].waist_cm_per_unit < 0
@@ -157,6 +160,53 @@ def test_regression_responds_to_age_and_hip() -> None:
         subject(sex="feminine", waist_cm=80.0, hip_cm=112.0, **different), calibration, REGRESSION
     )
     assert narrow.morphs["fat_trunk"] != wide.morphs["fat_trunk"]
+
+
+def test_regression_requires_hip_fields(tmp_path: Path) -> None:
+    raw = json.loads((REPO_ROOT / "data" / "twin-shape-regression.json").read_text())
+    for field in ("hip_reference_cm", "hip_cm_per_unit"):
+        broken = json.loads(json.dumps(raw))
+        del broken["by_sex"]["masculine"][field]
+        path = tmp_path / f"missing-{field}.json"
+        path.write_text(json.dumps(broken), encoding="utf-8")
+        with pytest.raises(ValueError, match=f"invalid masculine.{field}.*fields"):
+            load_twin_shape_regression(path)
+
+
+def test_regression_responds_to_hip_without_breaking_invariants() -> None:
+    calibration = load_twin_calibration(FIXTURE)
+    different = {"fat_mass_kg": REFERENCE.fat_mass_kg + 2.0, "muscle_kg": REFERENCE.muscle_kg + 2.0}
+    narrow = solve_morphs(
+        subject(sex="masculine", waist_cm=85.0, hip_cm=84.0, **different),
+        calibration,
+        REGRESSION,
+    )
+    broad = solve_morphs(
+        subject(sex="masculine", waist_cm=85.0, hip_cm=112.0, **different),
+        calibration,
+        REGRESSION,
+    )
+    assert narrow.morphs != broad.morphs
+    assert set(narrow.morphs) == set(ALL_MORPH_NAMES)
+    assert all(-1.0 <= value <= 1.0 for value in broad.morphs.values())
+
+
+def test_tape_measures_produce_visible_morph_change() -> None:
+    calibration = load_twin_calibration(FIXTURE)
+    values = {
+        "sex": "masculine",
+        "height_cm": 173.0,
+        "weight_kg": 83.0,
+        "fat_mass_kg": 21.7,
+        "muscle_kg": 57.3,
+        "age_years": 46.0,
+        "waist_cm": 78.0,
+        "chest_cm": 94.0,
+    }
+    normal = solve_morphs(subject(hip_cm=104.0, **values), calibration, REGRESSION)
+    extreme = solve_morphs(subject(hip_cm=220.0, **values), calibration, REGRESSION)
+    largest = max(abs(normal.morphs[name] - extreme.morphs[name]) for name in ALL_MORPH_NAMES)
+    assert largest > 0.15
 
 
 def test_regression_responds_to_muscle_and_body_fat() -> None:

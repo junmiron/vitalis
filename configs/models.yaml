@@ -1,32 +1,60 @@
-# Optional local OpenAI-compatible model routing (LM Studio / Ollama / llama.cpp).
+# Optional local OpenAI-compatible model routing (LiteRT-LM / LM Studio / Ollama / llama.cpp).
 # Vitalis connects strictly to the loopback URL configured via VITALIS_LMS_BASE_URL.
-# If a named model is not loaded on the local server, Vitalis falls back to the first
-# available chat-capable model returned by GET /v1/models, or runs in deterministic
-# zero-GPU mode when no local server is reachable.
+# Default runtime is LiteRT-LM (`litert-lm serve`) on http://127.0.0.1:9379/v1 serving
+# MedGemma 2 E4B (`medgemma-2-e4b-it`). If a named model is not loaded on the local server,
+# Vitalis falls back to the first available model returned by GET /v1/models, or runs in
+# deterministic zero-GPU mode when no local server is reachable.
 
-schema_version: 2
+schema_version: 3
 
 server:
-  base_url: http://127.0.0.1:1234/v1
+  base_url: http://127.0.0.1:9379/v1
   auto_fallback_to_first_loaded: true
 
 roles:
+  chat:
+    description: Interactive multi-turn data Q&A with read-only DuckDB tools
+    model: medgemma-2-e4b-it
+    temperature: 0.15
+    top_p: 0.9
+    top_k: 40
+    max_tokens: 1536
+    max_ctx: 8192
+    json_schema: true
+    supports_native_tools: true
+    supports_vision: false
+    fallbacks:
+      - "medgemma-2-e4b-it,gpu"
+      - medgemma-2-26b-a4b-it
+      - local-model
+
   synthesis:
     description: Exploratory statistical summary over EvidencePacket JSON
-    model: local-model
+    model: medgemma-2-e4b-it
     temperature: 0.2
+    top_p: 0.9
+    top_k: 40
     max_tokens: 1800
     max_ctx: 8192
     json_schema: true
+    supports_native_tools: false
+    supports_vision: false
     fallbacks:
+      - "medgemma-2-e4b-it,gpu"
+      - medgemma-2-26b-a4b-it
       - local-model
 
-  chat:
-    description: Interactive multi-turn data Q&A with read-only DuckDB tools
-    model: local-model
-    temperature: 0.15
-    max_tokens: 1400
+  vision:
+    description: Opt-in local MedGemma 2 Vision fallback for scanned lab PDFs and photos
+    model: medgemma-2-e4b-it
+    temperature: 0.0
+    top_p: 0.9
+    top_k: 40
+    max_tokens: 1536
     max_ctx: 8192
     json_schema: true
+    supports_native_tools: false
+    supports_vision: true
     fallbacks:
+      - "medgemma-2-e4b-it,gpu"
       - local-model

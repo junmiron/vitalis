@@ -1,16 +1,41 @@
 import type {
   AssistantChatRequest,
   AssistantChatResponse,
+  BodyModelResponse,
+  TwinSolveRequest,
+  TwinTimelineResponse,
+  ChangePointRow,
+  ConnectorInfo,
+  CorrelationRow,
   HealthResponse,
+  ImportResponse,
+  LLMConfigResponse,
+  LLMTestResponse,
+  LabResolveResponse,
+  LabUploadResponse,
+  ManualEntryResponse,
   MetricBrief,
+  NativeApi,
+  OutlierRow,
+  OverviewResponse,
+  PeriodComparisonResponse,
+  PurgeResponse,
+  QualityRow,
+  ResearchPreviewConfigRequest,
+  ResearchPreviewConfigResponse,
+  SeriesResponse,
+  SummaryEnvelope,
+  TrendRow,
   TwinShapeQuery,
 } from '../api/client';
 import { demoMode } from './config';
+import { answerDemoQuestionLocally } from './localTools';
 
 type StagedAnswer = { question: string; language: string; response: AssistantChatResponse };
 
 let responsesPromise: Promise<Record<string, unknown>> | null = null;
 let stagedPromise: Promise<Record<string, StagedAnswer>> | null = null;
+let demoResearchPreview = false;
 
 function url(name: string): string {
   const base = import.meta.env.BASE_URL || '/';
@@ -58,7 +83,8 @@ async function hash(text: string): Promise<string> {
 }
 
 function keyFor(body: AssistantChatRequest): string {
-  return `${body.question}|${body.language}|${body.window_days}|standard`;
+  const mode = body.research_preview ? 'research_preview' : 'standard';
+  return `${body.question}|${body.language}|${body.window_days}|${mode}`;
 }
 
 function healthPayload(): HealthResponse {
@@ -71,36 +97,12 @@ function healthPayload(): HealthResponse {
     metrics_catalog: 0,
     llm_reachable: false,
     llm_models: [],
-    research_preview_enabled: false,
+    research_preview_enabled: demoResearchPreview,
     csrf_token: '',
   };
 }
 
-function notStagedResponse(language: 'en' | 'es'): AssistantChatResponse {
-  const answer =
-    language === 'es'
-      ? 'Esta demo tiene respuestas grabadas solo para las preguntas sugeridas. Selecciona una de las preguntas de ejemplo.'
-      : 'This staged demo has recorded answers only for the suggested questions. Select one of the example prompts.';
-  return {
-    answer,
-    epistemic_label: 'observed_data',
-    evidence_ids: [],
-    reference_topics: [],
-    references: [],
-    tool_traces: [],
-    charts: [],
-    reliability_warning:
-      'The available data may be incomplete or inaccurate. Observations are fallible.',
-    medical_disclaimer:
-      'Educational and research use only. Not a medical device. Consult a qualified healthcare professional for medical interpretation.',
-    language,
-    mode: 'deterministic',
-    model_id: 'vercel-demo-staged',
-    research_preview: false,
-  };
-}
-
-export const demoApi = {
+export const demoApi: NativeApi = {
   healthz: async () => healthPayload(),
   async metrics(): Promise<MetricBrief[]> {
     const { queryDemo } = await import('./duckdb');
@@ -110,36 +112,44 @@ export const demoApi = {
     return rows.length > 0 ? rows : staged<MetricBrief[]>('/v1/catalog/metrics');
   },
   overview: (windowDays = 90) =>
-    staged(`/v1/analytics/overview?window_days=${windowDays}`),
+    staged<OverviewResponse>(`/v1/analytics/overview?window_days=${windowDays}`),
   refreshAnalysis: (windowDays = 90) =>
-    staged(`/v1/analytics/overview?window_days=${windowDays}`),
+    staged<OverviewResponse>(`/v1/analytics/overview?window_days=${windowDays}`),
   series: (metricId: string, windowDays = 90) =>
-    staged(`/v1/analytics/series/${encodeURIComponent(metricId)}?window_days=${windowDays}`),
+    staged<SeriesResponse>(
+      `/v1/analytics/series/${encodeURIComponent(metricId)}?window_days=${windowDays}`,
+    ),
   trend: (metricId: string, windowDays = 90) =>
-    staged(`/v1/analytics/trends/${encodeURIComponent(metricId)}?window_days=${windowDays}`),
+    staged<TrendRow>(
+      `/v1/analytics/trends/${encodeURIComponent(metricId)}?window_days=${windowDays}`,
+    ),
   changePoints: (metricId?: string, windowDays = 180) =>
-    staged(
+    staged<ChangePointRow[]>(
       `/v1/analytics/change-points?window_days=${windowDays}${
         metricId ? `&metric_id=${encodeURIComponent(metricId)}` : ''
       }`,
     ),
-  outliers: (windowDays = 90) => staged(`/v1/analytics/outliers?window_days=${windowDays}`),
+  outliers: (windowDays = 90) =>
+    staged<OutlierRow[]>(`/v1/analytics/outliers?window_days=${windowDays}`),
   correlations: (windowDays = 90) =>
-    staged(`/v1/analytics/correlations?window_days=${windowDays}`),
+    staged<CorrelationRow[]>(`/v1/analytics/correlations?window_days=${windowDays}`),
   correlationPair: (
     aMetric: string,
     bMetric: string,
     confounder?: string,
     windowDays = 180,
   ) =>
-    staged(
+    optional<CorrelationRow>(
       `/v1/analytics/correlations/pair?a_metric=${encodeURIComponent(aMetric)}&b_metric=${encodeURIComponent(bMetric)}&window_days=${windowDays}${
         confounder ? `&confounder=${encodeURIComponent(confounder)}` : ''
       }`,
     ),
   comparePeriods: (metricId: string, days = 30) =>
-    staged(`/v1/analytics/compare?metric_id=${encodeURIComponent(metricId)}&days=${days}`),
-  quality: (windowDays = 90) => staged(`/v1/analytics/quality?window_days=${windowDays}`),
+    staged<PeriodComparisonResponse>(
+      `/v1/analytics/compare?metric_id=${encodeURIComponent(metricId)}&days=${days}`,
+    ),
+  quality: (windowDays = 90) =>
+    staged<QualityRow[]>(`/v1/analytics/quality?window_days=${windowDays}`),
   bodyModel: (
     preset: 'study' | 'studio' = 'study',
     presentation: 'masculine' | 'feminine' = 'masculine',
@@ -147,53 +157,151 @@ export const demoApi = {
     maxPoints = 400,
     _shape: TwinShapeQuery = {},
   ) =>
-    staged(
+    staged<BodyModelResponse>(
       `/v1/analytics/body-model?preset=${preset}&presentation=${presentation}&window_days=${windowDays}&max_points=${maxPoints}`,
     ),
-  referenceFor: (topicId: string, lang: 'en' | 'es') =>
-    optional(`/v1/references/${encodeURIComponent(topicId)}?language=${lang}`),
-  connectors: () => staged('/v1/imports/connectors'),
-  importHistory: () => staged('/v1/imports/history'),
-  quarantine: () => staged('/v1/imports/quarantine'),
+  twinsTimeline: async (
+    presentation: 'masculine' | 'feminine' = 'masculine',
+  ): Promise<TwinTimelineResponse> => ({
+    engine: 'demo-static',
+    model_version: 'static-demo',
+    solver_version: 'twin-v2.0',
+    presentation,
+    vertex_count: 0,
+    triangle_count: 0,
+    etag: 'demo-static',
+    points: [],
+  }),
+  twinsSolve: async (body: TwinSolveRequest): Promise<TwinTimelineResponse> => ({
+    engine: 'demo-static',
+    model_version: 'static-demo',
+    solver_version: 'twin-v2.0',
+    presentation: body.presentation ?? 'masculine',
+    vertex_count: 0,
+    triangle_count: 0,
+    etag: 'demo-static',
+    points: [],
+  }),
+  twinBaseMeshUrl: (presentation: 'masculine' | 'feminine' = 'masculine') =>
+    `/v1/twins/base-mesh?presentation=${presentation}`,
+  twinDeltaUrl: (deltaKey: string) => `/v1/twins/deltas/${deltaKey}`,
+  async referenceFor(topicId: string, lang: 'en' | 'es') {
+    const res = await optional<{
+      topic_id: string;
+      title: string;
+      summary: string;
+      scope_note: string;
+      sources: Array<{ title: string; publisher: string; url: string }>;
+    }>(`/v1/references/${encodeURIComponent(topicId)}?language=${lang}`);
+    if (res) return res;
+    return {
+      topic_id: topicId,
+      title: topicId,
+      summary:
+        lang === 'es'
+          ? 'Tema educativo no incluido en la instantánea estática de la demo.'
+          : 'Educational reference entry not staged in the static demo snapshot.',
+      scope_note:
+        lang === 'es'
+          ? 'Recurso educativo general.'
+          : 'General educational reference only.',
+      sources: [],
+    };
+  },
+  connectors: () => staged<ConnectorInfo[]>('/v1/imports/connectors'),
+  importHistory: () => staged<Array<Record<string, unknown>>>('/v1/imports/history'),
+  quarantine: () => staged<Array<Record<string, unknown>>>('/v1/imports/quarantine'),
   loadDemo: async () => ({ status: 'ok', demo: true }),
-  uploadImport: async () => ({ status: 'ok', daily_rows_written: 0 }),
-  manualEntry: async () => ({ status: 'ok' }),
-  uploadLabPdf: async () => ({ status: 'ok', candidates: [] }),
-  labReview: (status = 'pending') => staged(`/v1/labs/review?status=${status}`),
-  confirmLabs: async () => ({ status: 'ok' }),
-  rejectLabs: async () => ({ status: 'ok' }),
-  labTimeline: () => staged('/v1/labs/timeline'),
+  uploadImport: async (sourceId: string, file: File): Promise<ImportResponse> => ({
+    source_id: sourceId,
+    input_name: file.name,
+    input_sha256: 'demo-readonly',
+    records_total: 0,
+    observations_written: 0,
+    daily_rows_written: 0,
+    skipped_existing: 0,
+    skipped_duplicate_file: true,
+    quarantined_count: 0,
+    quarantined: [],
+  }),
+  manualEntry: async (body): Promise<ManualEntryResponse> => ({
+    metric_id: body.metric_id,
+    value: body.value,
+    unit: body.unit || '',
+    day: new Date().toISOString().slice(0, 10),
+    source_system: 'demo-readonly',
+  }),
+  uploadLabPdf: async (): Promise<LabUploadResponse> => ({
+    report_id: 'demo-readonly',
+    page_count: 0,
+    reported_at: null,
+    queued: 0,
+    warnings: [],
+    extraction_method: 'pymupdf_table',
+  }),
+  labReview: (status = 'pending') =>
+    staged<Array<Record<string, unknown>>>(`/v1/labs/review?status=${status}`),
+  confirmLabs: async (): Promise<LabResolveResponse> => ({ confirmed: 0, rejected: 0, skipped: 0 }),
+  rejectLabs: async (): Promise<LabResolveResponse> => ({ confirmed: 0, rejected: 0, skipped: 0 }),
+  labTimeline: () => staged<Array<Record<string, unknown>>>('/v1/labs/timeline'),
   summarize: (windowDays: number, language: 'en' | 'es', plainLanguage = false) =>
-    staged(
+    staged<SummaryEnvelope>(
       `/v1/assistant/summarize?window_days=${windowDays}&language=${language}${
         plainLanguage ? '&plain_language=true' : ''
       }`,
     ),
   async chatStream(
     body: AssistantChatRequest,
-    handlers: { onDelta: (chunk: string) => void; onDone: (resp: AssistantChatResponse) => void },
+    handlers: {
+      onStage?: (ev: { stage: string; status: string; summary: string }) => void;
+      onDelta: (chunk: string) => void;
+      onDone: (resp: AssistantChatResponse) => void;
+    },
     signal?: AbortSignal,
   ): Promise<void> {
-    if (!demoMode) throw new Error('Demo chat is not enabled');
+    if (!__VITE_DEMO_MODE__) throw new Error('Demo chat is not enabled');
     const [answers, key] = await Promise.all([stagedAnswers(), hash(keyFor(body))]);
-    const answer = answers[key]?.response ?? notStagedResponse(body.language ?? 'en');
-    const chunks = answer.answer.match(/.{1,10}/gs) ?? [answer.answer];
+    let answer = answers[key]?.response;
+    if (!answer) {
+      const { isWebGpuEngineReady, runWebGpuDemoTurn } = await import('./webgpuEngine');
+      answer = isWebGpuEngineReady()
+        ? await runWebGpuDemoTurn(body, handlers.onStage, signal)
+        : await answerDemoQuestionLocally(body, handlers.onStage);
+    }
+    const chunks = answer.answer.match(/.{1,12}/gs) ?? [answer.answer];
     for (const chunk of chunks) {
       if (signal?.aborted) return;
       handlers.onDelta(chunk);
-      await new Promise((resolve) => setTimeout(resolve, 12));
+      await new Promise((resolve) => setTimeout(resolve, 10));
     }
     if (signal?.aborted) return;
     handlers.onDone(answer);
   },
-  auditEvents: () => staged('/v1/audit/events'),
-  llmConfig: () => staged('/v1/assistant/llm-config'),
-  updateLlmConfig: () => staged('/v1/assistant/llm-config'),
-  testLlmConfig: async () => ({ ok: false, models: [], error: 'Demo mode' }),
-  setResearchPreview: async () => ({ enabled: false, notice_version: '1.0' }),
-  verifyAudit: () => staged('/v1/audit/verify'),
-  importArchive: async () => ({ status: 'ok' }),
-  purgeAll: async () => ({ status: 'ok', deleted: {} }),
+  auditEvents: () => staged<Array<Record<string, unknown>>>('/v1/audit/events'),
+  llmConfig: () => staged<LLMConfigResponse>('/v1/assistant/llm-config'),
+  updateLlmConfig: () => staged<LLMConfigResponse>('/v1/assistant/llm-config'),
+  testLlmConfig: async (): Promise<LLMTestResponse> => ({
+    reachable: false,
+    base_url: 'demo://offline',
+    models: [],
+    error: 'Demo mode',
+  }),
+  async setResearchPreview(
+    body: ResearchPreviewConfigRequest,
+  ): Promise<ResearchPreviewConfigResponse> {
+    demoResearchPreview = Boolean(body.enabled);
+    return {
+      enabled: demoResearchPreview,
+      notice_version: body.notice_version ?? '1.0',
+      acknowledged_at: demoResearchPreview ? new Date().toISOString() : null,
+    };
+  },
+  verifyAudit: () =>
+    staged<{ ok: boolean; checked: number; broken_seq: number | null; reason: string }>(
+      '/v1/audit/verify',
+    ),
+  importArchive: async () => ({ status: 'demo-readonly' }),
+  purgeAll: async (): Promise<PurgeResponse> => ({ status: 'ok', deleted: {} }),
 };
 
 export function demoEnabled(): boolean {

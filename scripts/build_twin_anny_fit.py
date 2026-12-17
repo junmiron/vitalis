@@ -39,7 +39,6 @@ FAT_NAMES = (
 )
 MUSCLE_NAMES = (
     "muscle_global",
-    "muscle_chest",
     "muscle_arm_l",
     "muscle_arm_r",
     "muscle_thigh_l",
@@ -105,6 +104,7 @@ def build() -> dict:
     for presentation, gender in (("masculine", 0.0), ("feminine", 1.0)):
         base = dict(base_phenotype, gender=gender)
         reference = measure(model, base)
+        wide_hip = measure(model, base, {"hip-scale-horiz-incr": 1.0})
         older = measure(model, dict(base, age=0.8))
         younger = measure(model, dict(base, age=0.2))
         age_span = 0.6
@@ -177,14 +177,20 @@ def build() -> dict:
             "muscle_muscle": muscle_muscle,
             "fat_tone": fat_tone,
             "muscle_tone": muscle_tone,
+            "hip_reference_cm": round(reference["hip"] * 100.0, 4),
+            "hip_cm_per_unit": round((wide_hip["hip"] - reference["hip"]) * 100.0, 4),
+            "chest_reference": round(reference["chest"] * 100.0, 4),
+            "chest_cm_per_unit": 15.0,
         }
     return {
         "schema_version": 1,
         "fixture": False,
         "provenance": (
             "Aggregate coefficients only: synthetic Anny 0.6.2 phenotype sweeps "
-            "(topology=makehuman), muscle and stomach-tone sweeps, plus public "
-            "MakeHuman/WHO priors. No personal data, "
+            "(topology=makehuman), muscle and stomach-tone sweeps, a "
+            "hip-scale-horiz-incr sweep for hip_reference_cm/hip_cm_per_unit, "
+            "and public MakeHuman/WHO priors. chest_reference is the measured chest "
+            "circumference (0.67-height band); chest_cm_per_unit is fixed at 15.0. No personal data, "
             "no patient baselines and no model files are stored here."
         ),
         "by_sex": table,

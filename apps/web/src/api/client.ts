@@ -25,6 +25,8 @@ import type {
   ResearchPreviewConfigResponse,
   SeriesResponse,
   TrendRow,
+  TwinSolveRequest,
+  TwinTimelineResponse,
 } from './schema.generated';
 
 export type {
@@ -51,6 +53,7 @@ export type {
   OutlierRow,
   OverviewResponse,
   PeriodComparisonResponse,
+  PhaStageTraceOut,
   PurgeResponse,
   QualityRow,
   ResearchPreviewConfigRequest,
@@ -59,8 +62,13 @@ export type {
   SeriesPointRow,
   SeriesResponse,
   TrendRow,
+  TwinBodyStateOut,
+  TwinDeltaPointOut,
   TwinInputsOut,
   TwinPointRow,
+  TwinProvenanceFieldOut,
+  TwinSolveRequest,
+  TwinTimelineResponse,
 } from './schema.generated';
 
 export class ApiError extends Error {
@@ -177,6 +185,8 @@ export interface TwinShapeQuery {
   sex?: 'masculine' | 'feminine';
   age_years?: number;
   hip_cm?: number;
+  waist_cm?: number;
+  chest_cm?: number;
 }
 
 const nativeApi = {
@@ -236,6 +246,39 @@ const nativeApi = {
     }
     return request<BodyModelResponse>(`/v1/analytics/body-model?${params.toString()}`, { signal });
   },
+  twinsTimeline: (
+    presentation: 'masculine' | 'feminine' = 'masculine',
+    windowDays = 3650,
+    maxPoints = 200,
+    shape: TwinShapeQuery & { use_filtered?: boolean; engine?: 'auto' | 'anny' | 'studio_morph' } = {},
+    signal?: AbortSignal,
+  ) => {
+    const params = new URLSearchParams({
+      presentation,
+      window_days: String(windowDays),
+      max_points: String(maxPoints),
+      use_filtered: String(shape.use_filtered ?? true),
+      engine: shape.engine ?? 'auto',
+    });
+    if (shape.height_cm !== undefined) params.set('height_cm', String(shape.height_cm));
+    if (shape.sex !== undefined) params.set('sex', shape.sex);
+    if (shape.age_years !== undefined) params.set('age_years', String(shape.age_years));
+    if (shape.hip_cm !== undefined) params.set('hip_cm', String(shape.hip_cm));
+    if (shape.waist_cm !== undefined) params.set('waist_cm', String(shape.waist_cm));
+    if (shape.chest_cm !== undefined) params.set('chest_cm', String(shape.chest_cm));
+    return request<TwinTimelineResponse>(`/v1/twins/timeline?${params.toString()}`, { signal });
+  },
+  twinsSolve: (body: TwinSolveRequest, signal?: AbortSignal) =>
+    request<TwinTimelineResponse>(
+      '/v1/twins/solve',
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal },
+      true,
+    ),
+  twinBaseMeshUrl: (
+    presentation: 'masculine' | 'feminine' = 'masculine',
+    engine: 'auto' | 'anny' | 'studio_morph' = 'auto',
+  ) => `/v1/twins/base-mesh?presentation=${encodeURIComponent(presentation)}&engine=${encodeURIComponent(engine)}`,
+  twinDeltaUrl: (deltaKey: string) => `/v1/twins/deltas/${encodeURIComponent(deltaKey)}`,
   referenceFor: (topicId: string, lang: 'en' | 'es', signal?: AbortSignal) =>
     request<{
       topic_id: string;
@@ -270,9 +313,10 @@ const nativeApi = {
       { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
       true,
     ),
-  uploadLabPdf: (file: File) => {
+  uploadLabPdf: (file: File, useVision = false) => {
     const fd = new FormData();
     fd.append('file', file);
+    fd.append('use_vision', String(useVision));
     return request<LabUploadResponse>('/v1/labs/upload', { method: 'POST', body: fd }, true);
   },
   labReview: (status = 'pending', signal?: AbortSignal) =>
@@ -307,7 +351,11 @@ const nativeApi = {
     ),
   async chatStream(
     body: AssistantChatRequest,
-    handlers: { onDelta: (chunk: string) => void; onDone: (resp: AssistantChatResponse) => void },
+    handlers: {
+      onStage?: (ev: { stage: string; status: string; summary: string }) => void;
+      onDelta: (chunk: string) => void;
+      onDone: (resp: AssistantChatResponse) => void;
+    },
     signal?: AbortSignal,
   ): Promise<void> {
     const csrf = await ensureCsrf();
@@ -337,10 +385,26 @@ const nativeApi = {
         const jsonPart = line.slice(5).trim();
         if (!jsonPart) continue;
         const msg = JSON.parse(jsonPart) as {
+          event?: string;
+          code?: string;
+          message?: string;
+          stage?: string;
+          status?: string;
+          summary?: string;
           delta?: string;
           done?: boolean;
           response?: AssistantChatResponse;
         };
+        if (msg.event === 'error') {
+          throw new ApiError(500, msg.code || 'stream_error', msg.message || 'Assistant stream error');
+        }
+        if (typeof msg.stage === 'string' && typeof msg.status === 'string') {
+          handlers.onStage?.({
+            stage: msg.stage,
+            status: msg.status,
+            summary: msg.summary ?? '',
+          });
+        }
         if (typeof msg.delta === 'string') handlers.onDelta(msg.delta);
         if (msg.done && msg.response) handlers.onDone(msg.response);
       }
@@ -397,10 +461,12 @@ const nativeApi = {
     ),
 };
 
+export type NativeApi = typeof nativeApi;
+
 export const api = new Proxy(nativeApi, {
   get(target, prop, receiver) {
     const override = typeof window === 'undefined' ? undefined : window.__VITALIS_DEMO_API__;
     if (override && typeof prop === 'string' && prop in override) return override[prop];
     return Reflect.get(target, prop, receiver);
   },
-}) as typeof nativeApi;
+}) as NativeApi;

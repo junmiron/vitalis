@@ -22,13 +22,32 @@ async function connect(): Promise<AsyncDuckDBConnection> {
   const db = new duckdb.AsyncDuckDB(new duckdb.ConsoleLogger(), worker);
   await db.instantiate(bundle.mainModule);
   const connection = await db.connect();
-  for (const table of ['obs_numeric', 'metric', 'source_precedence']) {
+  for (const table of ['obs_numeric', 'metric', 'source_precedence', 'lab_observation', 'lab_panel']) {
     const file = `${table}.parquet`;
     await db.registerFileURL(file, assetUrl(file), duckdb.DuckDBDataProtocol.HTTP, false);
     await connection.query(
       `CREATE TABLE ${table} AS SELECT * FROM read_parquet('${file}')`,
     );
   }
+  await connection.query(`
+    CREATE OR REPLACE VIEW obs_numeric_preferred AS
+    SELECT
+      o.obs_id,
+      o.metric_id,
+      o.ts,
+      o.granularity,
+      o.value,
+      o.unit,
+      o.source_system,
+      o.device_id,
+      o.quality
+    FROM obs_numeric AS o
+    LEFT JOIN source_precedence AS sp ON sp.source_system = o.source_system
+    QUALIFY ROW_NUMBER() OVER (
+      PARTITION BY o.metric_id, o.granularity, CAST(o.ts AT TIME ZONE 'UTC' AS DATE)
+      ORDER BY COALESCE(sp.rank, 99) ASC, o.quality DESC NULLS LAST, o.ts DESC, o.obs_id DESC
+    ) = 1
+  `);
   return connection;
 }
 

@@ -230,6 +230,17 @@ def test_api_end_to_end_flow_and_openapi_check(tmp_path: Path) -> None:
         assert rp_offline.json()["research_preview"] is True
         assert rp_offline.json()["preview_notice"]
 
+        # Progressive SSE streaming emits stage events, delta chunks, and final done response
+        stream_res = client.post(
+            "/v1/assistant/chat/stream",
+            headers=hdr,
+            json={"question": "Summarize my resting heart rate", "language": "en"},
+        )
+        assert stream_res.status_code == 200
+        assert "stage" in stream_res.text
+        assert '"delta"' in stream_res.text
+        assert '"done": true' in stream_res.text
+
         # Full purge
         purge = client.post("/v1/data/purge", headers=hdr, json={"confirm": "DELETE ALL DATA"})
         assert purge.status_code == 200
@@ -245,3 +256,73 @@ def test_generated_openapi_ts_schema_is_in_sync() -> None:
         check=False,
     )
     assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+def test_task33_lab_vision_upload_guards_and_hitl(tmp_path: Path) -> None:
+    import pymupdf
+
+    from vitalis.importers.lab_vision import RawVisionRow
+
+    # Create a tiny valid PNG in memory using PyMuPDF
+    doc = pymupdf.open()
+    page = doc.new_page(width=200, height=120)
+    page.insert_text((20, 60), "HDL 58 mg/dL")
+    png_bytes = page.get_pixmap().tobytes("png")
+    doc.close()
+
+    settings = Settings(_env_file=None, data_dir=tmp_path, db_path=tmp_path / "vision_e2e.duckdb")
+    app = create_app(settings)
+    with TestClient(app) as client:
+        csrf = client.get("/v1/healthz").json()["csrf_token"]
+        hdr = {"X-Vitalis-CSRF": csrf}
+
+        # 1. Image without use_vision=True -> 422 vision_opt_in_required
+        no_opt = client.post(
+            "/v1/labs/upload",
+            headers=hdr,
+            files={"file": ("lab.png", png_bytes, "image/png")},
+        )
+        assert no_opt.status_code == 422
+        assert no_opt.json()["detail"]["code"] == "vision_opt_in_required"
+
+        # 2. Image with use_vision=True when LLM unavailable -> 503 vision_llm_unavailable
+        offline_res = client.post(
+            "/v1/labs/upload",
+            headers=hdr,
+            data={"use_vision": "true"},
+            files={"file": ("lab.png", png_bytes, "image/png")},
+        )
+        assert offline_res.status_code == 503
+        assert offline_res.json()["detail"]["code"] == "vision_llm_unavailable"
+
+        # 3. Protocol DI extractor produces mandatory HITL queue row (extract_confidence <= 0.75)
+        class FakeVisionExtractor:
+            async def extract_rows(self, file_bytes: bytes, ext: str, *, max_pages: int = 5):
+                return [
+                    RawVisionRow(
+                        marker_raw="HDL cholesterol",
+                        value_raw="58",
+                        unit_raw="mg/dL",
+                        panel="lipids",
+                        reported_date="2026-04-06",
+                    )
+                ]
+
+        app.state.vitalis.vision_extractor = FakeVisionExtractor()
+        ok_res = client.post(
+            "/v1/labs/upload",
+            headers=hdr,
+            data={"use_vision": "true"},
+            files={"file": ("lab.png", png_bytes, "image/png")},
+        )
+        assert ok_res.status_code == 200
+        body = ok_res.json()
+        assert body["extraction_method"] == "medgemma2_vision"
+        assert body["queued"] == 1
+
+        pending = client.get("/v1/labs/review?status=pending").json()
+        assert len(pending) == 1
+        assert pending[0]["extraction_method"] == "medgemma2_vision"
+        assert pending[0]["extract_confidence"] <= 0.75
+        assert "vision_extracted" in pending[0]["reasons"]
+        assert client.get("/v1/labs/timeline").json() == []

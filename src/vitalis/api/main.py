@@ -74,7 +74,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             allow_origins=list(settings.cors_origins),
             allow_credentials=True,
             allow_methods=["GET", "POST", "PUT", "DELETE"],
-            allow_headers=["Authorization", "Content-Type", "X-Vitalis-CSRF"],
+            allow_headers=["Authorization", "Content-Type", "X-Vitalis-CSRF", "Idempotency-Key"],
         )
 
     @app.exception_handler(ValueError)

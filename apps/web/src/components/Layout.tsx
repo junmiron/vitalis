@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { api, type HealthResponse } from '../api/client';
+import { demoMode } from '../demo/config';
 import { useI18n } from '../i18n/LanguageProvider';
 import type { Lang, StringKey } from '../i18n/strings';
 import { SegmentedControl } from './SegmentedControl';
@@ -54,6 +55,17 @@ function StatusBadge({ health }: { health: HealthResponse | null }) {
       >
         <span aria-hidden="true" className="h-2 w-2 rounded-full bg-red-400" />
         {t('kernelOffline')}
+      </span>
+    );
+  }
+  if (demoMode) {
+    return (
+      <span
+        className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-2.5 py-0.5 text-xs text-slate-300"
+        title={t('engineTooltip')}
+      >
+        <span aria-hidden="true" className="h-2 w-2 rounded-full bg-teal-400 shadow-[0_0_8px_rgba(45,212,191,0.75)]" />
+        <span className="hidden sm:inline">{t('kernelOnline')}</span>
       </span>
     );
   }

@@ -1,5 +1,7 @@
 # Python
 .venv/
+# uv lockfile is not committed (see project requirements); regenerate locally.
+uv.lock
 __pycache__/
 *.py[cod]
 *.egg-info/

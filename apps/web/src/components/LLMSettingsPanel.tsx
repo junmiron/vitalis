@@ -9,13 +9,13 @@ interface Props {
 
 export function LLMSettingsPanel({ onSaved, onClose }: Props) {
   const { t } = useI18n();
-  const [baseUrl, setBaseUrl] = useState('http://127.0.0.1:1234/v1');
-  const [model, setModel] = useState('local-model');
+  const [baseUrl, setBaseUrl] = useState('http://127.0.0.1:9379/v1');
+  const [model, setModel] = useState('medgemma-2-e4b-it');
   const [availableModels, setAvailableModels] = useState<string[]>([]);
   const [temperature, setTemperature] = useState(0.15);
   const [topK, setTopK] = useState(40);
   const [topP, setTopP] = useState(0.9);
-  const [maxTokens, setMaxTokens] = useState(1400);
+  const [maxTokens, setMaxTokens] = useState(1536);
   const [autoFallback, setAutoFallback] = useState(true);
 
   const [loading, setLoading] = useState(true);
@@ -61,7 +61,7 @@ export function LLMSettingsPanel({ onSaved, onClose }: Props) {
       if (res.reachable) {
         const models = res.models ?? [];
         setAvailableModels(models);
-        if (models.length > 0 && (!model || model === 'local-model')) {
+        if (models.length > 0 && (!model || model === 'local-model' || model === 'medgemma-2-e4b-it')) {
           setModel(models[0]);
         }
         setTestNote({
@@ -148,7 +148,7 @@ export function LLMSettingsPanel({ onSaved, onClose }: Props) {
                   required
                   value={baseUrl}
                   onChange={(e) => setBaseUrl(e.target.value)}
-                  placeholder="http://127.0.0.1:1234/v1"
+                  placeholder="http://127.0.0.1:9379/v1"
                   className="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-sm text-white"
                 />
                 <button
@@ -161,6 +161,13 @@ export function LLMSettingsPanel({ onSaved, onClose }: Props) {
                 </button>
               </div>
               <div className="flex flex-wrap gap-1.5 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => setBaseUrl('http://127.0.0.1:9379/v1')}
+                  className="rounded border border-slate-700 px-2 py-0.5 text-[11px] text-slate-300 hover:bg-slate-800"
+                >
+                  {t('llmPresetLiteRt')}
+                </button>
                 <button
                   type="button"
                   onClick={() => setBaseUrl('http://127.0.0.1:1234/v1')}

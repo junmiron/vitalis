@@ -1,5 +1,15 @@
+import { useState } from 'react';
 import type { ComplianceAuditOut, ResearchPreviewPayload } from '../api/client';
 import { useI18n } from '../i18n/LanguageProvider';
+import type { StringKey } from '../i18n/strings';
+
+const STAGE_LABEL_KEYS: Record<string, StringKey> = {
+  orchestrator: 'phaStageOrchestrator',
+  data_science: 'phaStageDataScience',
+  domain_expert: 'phaStageDomainExpert',
+  reflective_companion: 'phaStageReflective',
+  reflection: 'phaStageReflection',
+};
 
 export interface NotebookPinItem {
   id: string;
@@ -27,6 +37,7 @@ export function ResearchPreviewCard({
   onPinItem,
 }: Props) {
   const { t } = useI18n();
+  const [showStages, setShowStages] = useState(false);
 
   return (
     <div className="space-y-3">
@@ -182,13 +193,65 @@ export function ResearchPreviewCard({
         </div>
       )}
 
-      {/* Live Gate-2 Audit Badge */}
+      {/* Reflective Data Companion & Data Quality Notes */}
+      {payload.reflective_notes && payload.reflective_notes.length > 0 && (
+        <div className="rounded-lg border border-teal-400/25 bg-teal-950/15 p-3.5 space-y-1.5 text-xs">
+          <div className="font-semibold text-teal-200">{t('rpReflectiveTitle')}</div>
+          <ul className="space-y-1 text-slate-200">
+            {payload.reflective_notes.map((note, idx) => (
+              <li key={`ref-note-${idx}`}>• {note}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {payload.data_quality_notes && payload.data_quality_notes.length > 0 && (
+        <div className="rounded-lg border border-white/[0.1] bg-[#060911]/65 p-3.5 space-y-1.5 text-xs">
+          <div className="font-semibold text-slate-200">{t('rpDataQualityTitle')}</div>
+          <ul className="space-y-1 text-slate-300">
+            {payload.data_quality_notes.map((note, idx) => (
+              <li key={`dq-note-${idx}`}>• {note}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* Live Gate-2 Audit Badge + Collapsible PHA Stage Traces */}
       {audit && (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-white/[0.08] bg-white/[0.02] px-3 py-1.5 text-[11px] text-slate-300">
-          <span className="font-medium text-teal-300">✓ {t('rpAuditVerified')}</span>
-          <span>· {audit.checked_numbers} {t('rpNumbersLabel')}</span>
-          <span>· {t('rpCausalZero')}</span>
-          <span>· {t('rpLocalOnly')} ({modelId})</span>
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-white/[0.08] bg-white/[0.02] px-3 py-1.5 text-[11px] text-slate-300">
+            <span className="font-medium text-teal-300">✓ {t('rpAuditVerified')}</span>
+            <span>· {audit.checked_numbers} {t('rpNumbersLabel')}</span>
+            <span>· {t('rpCausalZero')}</span>
+            <span>· {t('rpLocalOnly')} ({modelId})</span>
+            {payload.stage_traces && payload.stage_traces.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowStages((v) => !v)}
+                className="ml-auto rounded border border-white/[0.1] px-1.5 py-0.5 text-[10px] text-slate-300 hover:bg-white/[0.05]"
+              >
+                {payload.stage_traces.length} stages {showStages ? '▾' : '▸'}
+              </button>
+            )}
+          </div>
+          {showStages && payload.stage_traces && payload.stage_traces.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 px-1">
+              {payload.stage_traces.map((st, idx) => {
+                const labelKey = STAGE_LABEL_KEYS[st.stage];
+                const label = labelKey ? t(labelKey) : st.stage;
+                return (
+                  <span
+                    key={`${st.stage}-${idx}`}
+                    title={st.summary}
+                    className="inline-flex items-center gap-1 rounded border border-white/[0.08] bg-[#060911]/80 px-2 py-0.5 text-[10px] text-slate-300"
+                  >
+                    <span className="text-sky-300">{label}</span>
+                    <span className="text-slate-500">({st.mode}, {st.duration_ms}ms)</span>
+                  </span>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
     </div>

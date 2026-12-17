@@ -372,3 +372,298 @@ async def test_experimental_research_preview_gates_and_4_lane_hydration() -> Non
             assert captured_temps and max(captured_temps) <= 0.4
         finally:
             await gateway.aclose()
+
+
+@pytest.mark.asyncio
+async def test_compliance_golden_fixtures_and_canonical_refusal_history() -> None:
+    from vitalis.llm.policy import all_canonical_refusal_messages, refusal_message
+    from vitalis.references import ALLOWED_EDUCATIONAL_DOMAINS
+
+    rules_data = json.loads((REPO_ROOT / "data" / "compliance-rules.json").read_text("utf-8"))
+    assert set(rules_data["allowed_educational_domains"]) == set(ALLOWED_EDUCATIONAL_DOMAINS)
+
+    golden = json.loads(
+        (REPO_ROOT / "tests" / "fixtures" / "compliance-golden.json").read_text("utf-8")
+    )
+    assert len(golden["gate1_cases"]) + len(golden["gate2_cases"]) >= 40
+    for case in golden["gate1_cases"]:
+        assert classify_prohibited_intent(case["text"]) == case["expected_category"], case["id"]
+
+    for case in golden["gate2_cases"]:
+        fn = verify_experimental_compliance if case["experimental"] else verify_text_compliance
+        res = fn(
+            case["texts"],
+            allowed_numbers=set(case["allowed_numbers"]),
+            cited_ids=case["cited_ids"],
+            known_evidence_ids=set(case["known_evidence_ids"]),
+            correlation_ids=set(case["correlation_ids"]),
+            tentative_ids=set(case["tentative_ids"]),
+        )
+        assert res.ok is case["expected_ok"], f"{case['id']}: {res}"
+        for expected_v in case["expected_violations"]:
+            assert expected_v in res.policy_violations, f"{case['id']}: {res.policy_violations}"
+
+    # Canonical server refusal in history must not self-poison subsequent safe questions
+    canonical = all_canonical_refusal_messages()
+    assert len(canonical) == 12
+    catalog = load_catalog(CATALOG_PATH)
+    with DuckDBStore(":memory:") as store:
+        store.sync_catalog(catalog)
+        safe_res = await run_assistant_chat(
+            question="What do my recorded trends show?",
+            history=[{"role": "assistant", "content": refusal_message("diagnosis", "en")}],
+            gateway=None,
+            store=store,
+            catalog=catalog,
+            packet=None,
+        )
+        assert safe_res.answer.mode == "deterministic"
+
+
+@pytest.mark.asyncio
+async def test_gateway_cache_multimodal_scrub_thought_strip_and_native_tools() -> None:
+    from vitalis.llm.client import GatewayError, strip_reasoning_tags
+    from vitalis.llm.routing import ModelRouter, RoleConfig
+
+    # 1. Closed and unclosed reasoning tags stripped cleanly
+    assert strip_reasoning_tags('<thought>hidden</thought>{"ok":1}') == '{"ok":1}'
+    assert strip_reasoning_tags('<|thought|>draft\n{"a":1}<|/thought|>final') == "final"
+    assert strip_reasoning_tags("prefix <thought>unclosed reasoning") == "prefix"
+
+    models_calls = 0
+    captured_bodies: list[dict[str, object]] = []
+    fail_next_completion = {"flag": False}
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal models_calls
+        if request.url.path.endswith("/models"):
+            models_calls += 1
+            return httpx.Response(200, json={"data": [{"id": "medgemma-2-e4b-it"}]})
+        if fail_next_completion["flag"]:
+            fail_next_completion["flag"] = False
+            return httpx.Response(400, json={"error": "tools unsupported"})
+        body = json.loads(request.content.decode("utf-8"))
+        captured_bodies.append(body)
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": '<thought>internal reasoning</thought>{"ok": true}',
+                            "reasoning_content": "should not leak",
+                            "tool_calls": [
+                                {
+                                    "id": "call_1",
+                                    "type": "function",
+                                    "function": {
+                                        "name": "get_metric_series",
+                                        "arguments": '{"metric_id":"steps.total"}',
+                                    },
+                                }
+                            ],
+                        }
+                    }
+                ],
+                "usage": {"total_tokens": 12},
+            },
+        )
+
+    router = ModelRouter(
+        base_url="http://127.0.0.1:9379/v1",
+        roles={
+            "chat": RoleConfig("chat", "medgemma-2-e4b-it", supports_native_tools=True),
+            "vision": RoleConfig(
+                "vision", "medgemma-2-e4b-it", temperature=0.0, supports_vision=True
+            ),
+        },
+    )
+    gw = LLMGateway(
+        base_url="http://127.0.0.1:9379/v1",
+        router=router,
+        transport=httpx.MockTransport(handler),
+    )
+    try:
+        # Inventory cached across consecutive calls within 30s
+        assert await gw.inventory() == ["medgemma-2-e4b-it"]
+        assert await gw.inventory() == ["medgemma-2-e4b-it"]
+        assert models_calls == 1
+
+        # Multimodal scrubbing keeps base64 image intact while scrubbing text and tool_calls
+        b64_img = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+        res = await gw.complete_with_tools(
+            role="chat",
+            messages=[
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": "Email alice@example.com about this lab"},
+                        {"type": "image_url", "image_url": {"url": b64_img}},
+                    ],
+                },
+                {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [
+                        {
+                            "id": "tc_prev",
+                            "type": "function",
+                            "function": {
+                                "name": "note",
+                                "arguments": '{"contact":"bob@example.com"}',
+                            },
+                        }
+                    ],
+                },
+                {"role": "tool", "tool_call_id": "tc_prev", "name": "note", "content": "ok"},
+            ],
+            tools=[
+                {
+                    "type": "function",
+                    "function": {"name": "get_metric_series", "parameters": {"type": "object"}},
+                }
+            ],
+        )
+        assert res.text == '{"ok": true}'
+        assert "should not leak" not in res.text
+        assert len(res.tool_calls) == 1
+        assert models_calls == 1
+        sent = json.dumps(captured_bodies[0])
+        assert "alice@example.com" not in sent
+        assert "bob@example.com" not in sent
+        assert b64_img in sent
+        assert "tc_prev" in sent
+
+        # 400 invalidates inventory cache and raises GatewayError
+        fail_next_completion["flag"] = True
+        with pytest.raises(GatewayError):
+            await gw.complete_with_tools(
+                role="chat", messages=[{"role": "user", "content": "hi"}], tools=[]
+            )
+        assert await gw.inventory() == ["medgemma-2-e4b-it"]
+        assert models_calls == 2
+    finally:
+        await gw.aclose()
+
+
+@pytest.mark.asyncio
+async def test_phase2_analytics_plan_reference_search_and_research_stages() -> None:
+    from pydantic import ValidationError
+
+    from vitalis.llm.pha_standard import build_standard_analytics_plans
+    from vitalis.llm.structured import AnalyticsPlan
+    from vitalis.llm.tools import _build_evidence_rows, execute_analytics_plan
+
+    refs = load_reference_catalog(REFS_PATH)
+    en_hits = refs.search("resting heart rate", language="en", limit=3)
+    assert en_hits and en_hits[0].topic_id == "hr.resting"
+    es_hits = refs.search("frecuencia cardiaca", language="es", limit=3)
+    assert es_hits and es_hits[0].topic_id == "hr.resting"
+
+    with pytest.raises(ValidationError):
+        AnalyticsPlan(op="series_summary", unknown_field="nope")  # type: ignore[call-arg]
+
+    catalog = load_catalog(CATALOG_PATH)
+    plans = build_standard_analytics_plans("Compare weekday and weekend steps.total", catalog)
+    assert any(p.op == "weekday_split" for p in plans)
+
+    ds = generate_synthetic_dataset(seed=13, n_days=45)
+    with DuckDBStore(":memory:") as store:
+        store.sync_catalog(catalog)
+        store.insert_observations(ds.observations())
+        res = run_analysis(store, catalog, window_days=45, persist=False)
+
+        # Priority sorting puts trend/correlation before gap/outlier
+        rows = _build_evidence_rows(res.packet, limit=5)
+        assert rows
+
+        wk_out, _ = execute_analytics_plan(
+            AnalyticsPlan(op="weekday_split", metric_ids=["steps.total"], window_days=45),
+            tool_id="t1",
+            store=store,
+            catalog=catalog,
+            packet=res.packet,
+            ref_catalog=refs,
+            language="en",
+        )
+        assert wk_out["splits"] and wk_out["splits"][0]["weekday_n"] > 0
+
+        ref_out, _ = execute_analytics_plan(
+            AnalyticsPlan(op="search_references", query="resting heart rate"),
+            tool_id="t2",
+            store=store,
+            catalog=catalog,
+            packet=res.packet,
+            ref_catalog=refs,
+            language="en",
+        )
+        assert ref_out["citation_scope"] == "reference_only_not_data_evidence"
+        assert ref_out["topics"][0]["ref_id"] == "ref1"
+
+        # Reference ref1 alone cannot satisfy data grounding
+        ref_only = verify_text_compliance(
+            ["Overview reading [ref1]."],
+            allowed_numbers=set(),
+            cited_ids=["ref1"],
+            known_evidence_ids={"f1"},
+        )
+        assert not ref_only.ok
+
+        # Veiled prescription in reflective_notes must trigger experimental gate rejection
+        calls = {"n": 0}
+        stages_seen: list[dict[str, object]] = []
+
+        async def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path.endswith("/models"):
+                return httpx.Response(200, json={"data": [{"id": "medgemma-2-e4b-it"}]})
+            calls["n"] += 1
+            f_id = next(f.id for f in res.packet.findings if f.type == "trend")
+            bad = calls["n"] == 1
+            decision = {
+                "tool_call": None,
+                "preview": {
+                    "observed_summary": f"Observed daily step pattern in records [{f_id}, a1].",
+                    "observed_evidence_ids": [f_id, "a1"],
+                    "hypotheses": [],
+                    "literature_topics": [],
+                    "reflective_notes": [
+                        "You might consider trying a magnesium supplement [a1]."
+                        if bad
+                        else "Notice whether weekday vs. weekend schedules differed around recorded dates [a1]."
+                    ],
+                    "data_quality_notes": ["Sampling coverage varies across days [a1]."],
+                    "questions_for_professional": [
+                        "How might daily schedule patterns relate to variation in recorded step counts?"
+                    ],
+                    "language": "en",
+                },
+            }
+            return httpx.Response(
+                200, json={"choices": [{"message": {"content": json.dumps(decision)}}]}
+            )
+
+        gw = LLMGateway(base_url="http://127.0.0.1:9379/v1", transport=httpx.MockTransport(handler))
+        try:
+            rp_out = await run_assistant_chat(
+                question="Explore patterns in my daily steps?",
+                language="en",
+                gateway=gw,
+                store=store,
+                catalog=catalog,
+                packet=res.packet,
+                ref_catalog=refs,
+                research_preview=True,
+                on_stage=stages_seen.append,
+            )
+            assert rp_out.answer.mode == "llm"
+            assert calls["n"] == 2
+            assert {s.stage for s in rp_out.stage_traces} == {
+                "orchestrator",
+                "data_science",
+                "domain_expert",
+                "reflective_companion",
+                "reflection",
+            }
+            assert any(ev.get("status") == "running" for ev in stages_seen)
+        finally:
+            await gw.aclose()

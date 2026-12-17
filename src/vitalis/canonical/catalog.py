@@ -73,6 +73,9 @@ class Metric:
 @dataclass
 class Catalog:
     metrics: dict[str, Metric] = field(default_factory=dict)
+    seed_aliases: list[tuple[str, str, str]] = field(
+        default_factory=list
+    )  # (marker_name, loinc, metric_id)
 
     def __len__(self) -> int:
         return len(self.metrics)
@@ -101,6 +104,10 @@ class Catalog:
                     index[(system, code.lower())] = metric.metric_id
             for name in _split_codes(metric.src_lab_marker_names):
                 index[("lab_pdf", _normalise_marker_name(name))] = metric.metric_id
+        for marker_name, _loinc, metric_id in self.seed_aliases:
+            norm = _normalise_marker_name(marker_name)
+            if norm and metric_id in self.metrics:
+                index.setdefault(("lab_pdf", norm), metric_id)
         return index
 
     def loinc_index(self) -> dict[str, str]:
@@ -119,6 +126,10 @@ class Catalog:
         # assigned to one of two possible metrics.
         for code in ambiguous:
             out.pop(code, None)
+        for _marker_name, loinc, metric_id in self.seed_aliases:
+            clean_code = loinc.strip()
+            if clean_code and not clean_code.startswith("X-") and metric_id in self.metrics:
+                out.setdefault(clean_code, metric_id)
         return out
 
     def iter_rows(self) -> Iterator[Metric]:
@@ -145,8 +156,8 @@ def normalise_marker_name(name: str) -> str:
     return _normalise_marker_name(name)
 
 
-def load_catalog(path: str | Path) -> Catalog:
-    """Load and validate the sanitized metrics catalogue CSV."""
+def load_catalog(path: str | Path, loinc_seed_path: str | Path | None = None) -> Catalog:
+    """Load and validate the sanitized metrics catalogue CSV + optional LOINC seed."""
     path = Path(path)
     if not path.exists():
         raise CatalogError(f"catalogue not found: {path}")
@@ -162,6 +173,17 @@ def load_catalog(path: str | Path) -> Catalog:
             catalog.metrics[metric.metric_id] = metric
     if not catalog.metrics:
         raise CatalogError("catalogue is empty")
+
+    seed_candidate = Path(loinc_seed_path) if loinc_seed_path else path.with_name("loinc-seed.csv")
+    if seed_candidate.exists():
+        with seed_candidate.open(newline="", encoding="utf-8") as fh:
+            reader = csv.DictReader(fh)
+            for row in reader:
+                marker_name = (row.get("marker_name") or "").strip()
+                loinc_code = (row.get("loinc_code") or "").strip()
+                metric_id = (row.get("metric_id") or "").strip()
+                if marker_name and metric_id in catalog.metrics:
+                    catalog.seed_aliases.append((marker_name, loinc_code, metric_id))
     return catalog
 
 

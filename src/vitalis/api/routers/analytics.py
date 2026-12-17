@@ -11,6 +11,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 
 from vitalis.analytics import (
     TwinInput,
+    anchor_fat_mass,
     build_point,
     compare_periods,
     detect_change_points,
@@ -450,6 +451,8 @@ def get_body_model(
     sex: Literal["masculine", "feminine"] | None = Query(None),
     age_years: float | None = Query(None, ge=1, le=120),
     hip_cm: float | None = Query(None, ge=40, le=220),
+    waist_cm: float | None = Query(None, ge=40, le=220),
+    chest_cm: float | None = Query(None, ge=40, le=220),
 ) -> BodyModelResponse:
     """Illustrative body shape from recorded composition. Deliberately allows 10-year windows."""
     state = state_of(request)
@@ -524,13 +527,12 @@ def get_body_model(
             estimated.append("body_fat_pct")
         fat_mass = value("body.fat_mass.kg")
         if fat_mass is None:
-            lean = value("body.lean.kg")
-            if fat_pct is not None:
-                fat_mass = fat_pct / 100.0 * weight
-            elif lean is not None:
-                fat_mass = weight - lean
-            else:
-                fat_mass = weight - calibration.reference.fat_mass_kg
+            fat_mass = anchor_fat_mass(
+                weight_kg=weight,
+                body_fat_pct=fat_pct,
+                lean_mass_kg=value("body.lean.kg"),
+                fallback_kg=weight - calibration.reference.fat_mass_kg,
+            )
             estimated.append("fat_mass_kg")
         body_fat = fat_pct if fat_pct is not None else fat_mass / weight * 100.0
         if fat_pct is None:
@@ -567,7 +569,8 @@ def get_body_model(
             bmi=bmi,
             body_fat_pct=body_fat,
             visceral_fat=value("body.visceral.fat"),
-            waist_cm=value("waist.circumference"),
+            waist_cm=waist_cm if waist_cm is not None else value("waist.circumference"),
+            chest_cm=chest_cm,
             sex=sex,
             age_years=resolved_age,
             hip_cm=hip_cm,

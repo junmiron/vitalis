@@ -19,12 +19,11 @@
     "fat_global": 0.15
   },
   "muscle_fractions": {
-    "muscle_chest": 0.2,
-    "muscle_thigh_l": 0.175,
-    "muscle_thigh_r": 0.175,
-    "muscle_arm_l": 0.075,
-    "muscle_arm_r": 0.075,
-    "muscle_global": 0.3
+    "muscle_thigh_l": 0.21875,
+    "muscle_thigh_r": 0.21875,
+    "muscle_arm_l": 0.09375,
+    "muscle_arm_r": 0.09375,
+    "muscle_global": 0.375
   },
   "waist_per_unit": -0.9327,
   "waist_ring_height_fraction": 0.63,
@@ -86,13 +85,6 @@
       "waist_cm_per_unit": -4.9206
     },
     {
-      "name": "muscle_chest",
-      "region": "chest",
-      "tissue": "muscle",
-      "kg_per_unit": 1.0782,
-      "waist_cm_per_unit": -2.2864
-    },
-    {
       "name": "muscle_arm_l",
       "region": "arm_l",
       "tissue": "muscle",
@@ -126,6 +118,13 @@
       "tissue": "shape",
       "kg_per_unit": 0.0,
       "waist_cm_per_unit": -0.9327
+    },
+    {
+      "name": "hip_taper",
+      "region": "hip",
+      "tissue": "shape",
+      "kg_per_unit": 0.0,
+      "waist_cm_per_unit": 5.1302
     }
   ]
 }

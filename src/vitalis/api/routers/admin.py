@@ -11,6 +11,7 @@ from vitalis.canonical import (
     MAX_ARCHIVE_UNCOMPRESSED_BYTES,
     PortabilityError,
     export_archive,
+    export_fhir_json,
     import_archive,
 )
 
@@ -34,6 +35,20 @@ def export_data_archive(request: Request) -> Response:
         content=raw,
         media_type="application/zip",
         headers={"Content-Disposition": 'attachment; filename="vitalis-export.zip"'},
+    )
+
+
+@router.get("/export/fhir")
+def export_fhir_r4_bundle(request: Request) -> Response:
+    state = state_of(request)
+    raw = export_fhir_json(state.store, state.catalog)
+    state.store.append_audit(
+        "fhir_export", actor="user", entity="fhir_bundle", detail={"bytes": len(raw)}
+    )
+    return Response(
+        content=raw,
+        media_type="application/fhir+json",
+        headers={"Content-Disposition": 'attachment; filename="vitalis-fhir-r4.json"'},
     )
 
 

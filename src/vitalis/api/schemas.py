@@ -190,6 +190,7 @@ class LabUploadResponse(BaseModel):
     reported_at: datetime | None = None
     queued: int
     warnings: list[str] = Field(default_factory=list)
+    extraction_method: Literal["pymupdf_table", "medgemma2_vision"] = "pymupdf_table"
 
 
 class LabResolveRequest(BaseModel):
@@ -244,12 +245,28 @@ class LiteratureCardOut(BaseModel):
     sources: list[dict[str, str]] = Field(default_factory=list)
 
 
+class PhaStageTraceOut(BaseModel):
+    stage: Literal[
+        "orchestrator",
+        "data_science",
+        "domain_expert",
+        "reflective_companion",
+        "reflection",
+    ]
+    mode: Literal["deterministic", "llm"]
+    summary: str
+    duration_ms: int = 0
+
+
 class ResearchPreviewPayload(BaseModel):
     observed_summary: str
     observed_evidence_ids: list[str] = Field(default_factory=list)
     hypotheses: list[HypothesisCardOut] = Field(default_factory=list)
     literature_cards: list[LiteratureCardOut] = Field(default_factory=list)
+    reflective_notes: list[str] = Field(default_factory=list)
+    data_quality_notes: list[str] = Field(default_factory=list)
     questions_for_professional: list[str] = Field(default_factory=list)
+    stage_traces: list[PhaStageTraceOut] = Field(default_factory=list)
     preview_notice: str
     reliability_warning: str
     medical_disclaimer: str
@@ -294,6 +311,7 @@ class AssistantChatResponse(BaseModel):
     reference_topics: list[str] = Field(default_factory=list)
     references: list[dict[str, Any]] = Field(default_factory=list)
     tool_traces: list[dict[str, Any]] = Field(default_factory=list)
+    stage_traces: list[PhaStageTraceOut] = Field(default_factory=list)
     charts: list[AssistantChart] = Field(default_factory=list)
     reliability_warning: str
     medical_disclaimer: str
@@ -304,6 +322,7 @@ class AssistantChatResponse(BaseModel):
         "refusal",
         "experimental_unavailable",
         "experimental_blocked",
+        "research_preview",
     ]
     model_id: str
     research_preview: bool = False
@@ -320,7 +339,7 @@ class LLMConfigResponse(BaseModel):
     temperature: float = 0.15
     top_p: float = 0.9
     top_k: int = 40
-    max_tokens: int = 1400
+    max_tokens: int = 1536
     auto_fallback_to_first_loaded: bool = True
 
 
@@ -330,7 +349,7 @@ class LLMConfigUpdateRequest(BaseModel):
     temperature: float = Field(default=0.15, ge=0.0, le=2.0)
     top_p: float = Field(default=0.9, ge=0.05, le=1.0)
     top_k: int = Field(default=40, ge=0, le=200)
-    max_tokens: int = Field(default=1400, ge=128, le=8192)
+    max_tokens: int = Field(default=1536, ge=128, le=8192)
     auto_fallback_to_first_loaded: bool = True
 
 
@@ -368,6 +387,7 @@ class TwinInputsOut(BaseModel):
     bmi: float | None = None
     visceral_fat: float | None = None
     waist_cm: float | None = None
+    chest_cm: float | None = None
     sex: Literal["masculine", "feminine"] | None = None
     age_years: float | None = None
     hip_cm: float | None = None
@@ -407,3 +427,78 @@ class BodyModelResponse(BaseModel):
     reference: TwinReferenceOut
     coverage: TwinCoverage
     points: list[TwinPointRow] = Field(default_factory=list)
+
+
+class TwinSolveRequest(BaseModel):
+    date_from: date | None = None
+    date_to: date | None = None
+    presentation: Literal["masculine", "feminine"] = "masculine"
+    sex: Literal["masculine", "feminine"] | None = None
+    window_days: int = Field(default=3650, ge=14, le=3650)
+    max_points: int = Field(default=200, ge=2, le=2000)
+    engine: Literal["auto", "anny", "studio_morph"] = "auto"
+    use_filtered: bool = True
+    height_cm: float | None = Field(default=None, ge=80, le=250)
+    age_years: float | None = Field(default=None, ge=1, le=120)
+    waist_cm: float | None = Field(default=None, ge=40, le=220)
+    hip_cm: float | None = Field(default=None, ge=40, le=220)
+    chest_cm: float | None = Field(default=None, ge=40, le=220)
+    idempotency_key: str | None = Field(default=None, max_length=128)
+
+
+class TwinProvenanceFieldOut(BaseModel):
+    value: float
+    sd: float
+    source_system: str
+    quality: Literal["measured", "device_estimate", "derived", "imputed"]
+
+
+class TwinBodyStateOut(BaseModel):
+    day: date
+    presentation_selected: Literal["masculine", "feminine"]
+    sex_physiology: Literal["masculine", "feminine"]
+    age_years: TwinProvenanceFieldOut
+    height_cm: TwinProvenanceFieldOut
+    mass_kg: TwinProvenanceFieldOut
+    fat_mass_kg: TwinProvenanceFieldOut
+    ffm_kg: TwinProvenanceFieldOut
+    total_muscle_kg: TwinProvenanceFieldOut
+    skeletal_muscle_kg: TwinProvenanceFieldOut
+    water_kg: TwinProvenanceFieldOut | None = None
+    bone_kg: TwinProvenanceFieldOut | None = None
+    visceral_rating: TwinProvenanceFieldOut | None = None
+    subcutaneous_pct: TwinProvenanceFieldOut | None = None
+    circumferences: dict[str, TwinProvenanceFieldOut] = Field(default_factory=dict)
+    athletic_index: float | None = None
+    vo2max_est: float | None = None
+    weekly_activity_minutes: float | None = None
+    composition_tier: Literal["C0", "C1", "C2", "C3"]
+    geometry_tier: Literal["G0", "G1", "G2"]
+    flags: list[str] = Field(default_factory=list)
+    raw_mass_kg: float | None = None
+    raw_fat_mass_kg: float | None = None
+    raw_ffm_kg: float | None = None
+
+
+class TwinDeltaPointOut(BaseModel):
+    date: date
+    inputs_hash: str
+    state: TwinBodyStateOut
+    theta: dict[str, float]
+    achieved: dict[str, float]
+    uncertainty_sd: dict[str, float]
+    delta_key: str
+    delta_scale: float
+    delta_bytes: int
+    out_of_envelope: bool = False
+
+
+class TwinTimelineResponse(BaseModel):
+    engine: str
+    model_version: str
+    solver_version: str
+    presentation: Literal["masculine", "feminine"]
+    vertex_count: int
+    triangle_count: int
+    etag: str
+    points: list[TwinDeltaPointOut] = Field(default_factory=list)

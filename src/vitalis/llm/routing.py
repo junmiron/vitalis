@@ -1,4 +1,4 @@
-"""Model routing configuration loader (generic loopback OpenAI-compatible defaults)."""
+"""Model routing configuration loader (loopback OpenAI-compatible LiteRT-LM defaults)."""
 
 from __future__ import annotations
 
@@ -9,30 +9,35 @@ from urllib.parse import urlparse
 
 import yaml
 
+DEFAULT_LLM_BASE_URL = "http://127.0.0.1:9379/v1"
+DEFAULT_MODEL_ID = "medgemma-2-e4b-it"
+
 
 @dataclass(frozen=True, slots=True)
 class RoleConfig:
     role: str
     model: str
     temperature: float = 0.2
-    max_tokens: int = 1200
+    max_tokens: int = 1536
     max_ctx: int = 8192
     top_p: float | None = 0.9
     top_k: int | None = 40
     json_schema: bool = True
+    supports_native_tools: bool = False
+    supports_vision: bool = False
     fallbacks: tuple[str, ...] = ()
 
 
 @dataclass(slots=True)
 class ModelRouter:
-    base_url: str = "http://127.0.0.1:1234/v1"
+    base_url: str = DEFAULT_LLM_BASE_URL
     auto_fallback_to_first_loaded: bool = True
     roles: dict[str, RoleConfig] = field(default_factory=dict)
 
     def get(self, role: str) -> RoleConfig:
         if role in self.roles:
             return self.roles[role]
-        return RoleConfig(role=role, model="local-model")
+        return RoleConfig(role=role, model=DEFAULT_MODEL_ID)
 
     def resolve(self, available_models: list[str]) -> dict[str, str]:
         resolved: dict[str, str] = {}
@@ -60,29 +65,50 @@ def load_model_router(path: str | Path) -> ModelRouter:
         return ModelRouter(
             roles={
                 "synthesis": RoleConfig(
-                    "synthesis", "local-model", temperature=0.2, max_tokens=1200
+                    "synthesis", DEFAULT_MODEL_ID, temperature=0.2, max_tokens=1800
                 ),
-                "chat": RoleConfig("chat", "local-model", temperature=0.15, max_tokens=900),
+                "chat": RoleConfig(
+                    "chat",
+                    DEFAULT_MODEL_ID,
+                    temperature=0.15,
+                    max_tokens=1536,
+                    supports_native_tools=True,
+                ),
+                "vision": RoleConfig(
+                    "vision",
+                    DEFAULT_MODEL_ID,
+                    temperature=0.0,
+                    max_tokens=1536,
+                    supports_vision=True,
+                ),
             }
         )
     raw: dict[str, Any] = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+    schema_version = int(raw.get("schema_version", 2))
+    if schema_version not in {2, 3}:
+        raise ValueError(f"unsupported models.yaml schema_version: {schema_version}")
     server = raw.get("server") or {}
     roles: dict[str, RoleConfig] = {}
     for name, item in (raw.get("roles") or {}).items():
         if not isinstance(item, dict):
             continue
-        roles[str(name)] = RoleConfig(
-            role=str(name),
-            model=str(item.get("model") or "local-model"),
-            temperature=float(item.get("temperature", 0.2)),
-            max_tokens=int(item.get("max_tokens", 1200)),
+        role_name = str(name)
+        roles[role_name] = RoleConfig(
+            role=role_name,
+            model=str(item.get("model") or DEFAULT_MODEL_ID),
+            temperature=float(item.get("temperature", 0.0 if role_name == "vision" else 0.2)),
+            max_tokens=int(item.get("max_tokens", 1536)),
             max_ctx=int(item.get("max_ctx", 8192)),
             top_p=float(item["top_p"]) if item.get("top_p") is not None else 0.9,
             top_k=int(item["top_k"]) if item.get("top_k") is not None else 40,
             json_schema=bool(item.get("json_schema", True)),
+            supports_native_tools=bool(
+                item.get("supports_native_tools", role_name == "chat" and schema_version >= 3)
+            ),
+            supports_vision=bool(item.get("supports_vision", role_name == "vision")),
             fallbacks=tuple(str(x) for x in (item.get("fallbacks") or [])),
         )
-    base_url = str(server.get("base_url") or "http://127.0.0.1:1234/v1")
+    base_url = str(server.get("base_url") or DEFAULT_LLM_BASE_URL)
     parsed = urlparse(base_url)
     if (
         parsed.username
@@ -98,4 +124,10 @@ def load_model_router(path: str | Path) -> ModelRouter:
     )
 
 
-__all__ = ["ModelRouter", "RoleConfig", "load_model_router"]
+__all__ = [
+    "DEFAULT_LLM_BASE_URL",
+    "DEFAULT_MODEL_ID",
+    "ModelRouter",
+    "RoleConfig",
+    "load_model_router",
+]

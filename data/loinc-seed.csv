@@ -1,16 +1,185 @@
 marker_name,loinc_code,metric_id,source,note
-Red blood cell count,789-8,lab.rbc,LOINC public seed,Also printed as RBC/Hematies
-RBC,789-8,lab.rbc,LOINC public seed,Short form
-Hematies,789-8,lab.rbc,LOINC public seed,Spanish/Catalan printed form
-Hematíes,789-8,lab.rbc,LOINC public seed,Accented Spanish printed form
-Glycated hemoglobin,4548-4,lab.hba1c,LOINC public seed,HbA1c
-Hemoglobin A1c,4548-4,lab.hba1c,LOINC public seed,HbA1c
-Apolipoprotein B,18843-0,lab.apob,LOINC public seed,ApoB
+Total cholesterol,2093-3,lab.tc,LOINC public seed,EN full name
+Colesterol total,2093-3,lab.tc,LOINC public seed,ES full name
+Cholesterol total,2093-3,lab.tc,LOINC public seed,Alt spelling
+TC,2093-3,lab.tc,LOINC public seed,Abbreviation
+CT,2093-3,lab.tc,LOINC public seed,Spanish abbreviation
+LDL cholesterol,2089-1,lab.ldl,LOINC public seed,EN full name
+Colesterol LDL,2089-1,lab.ldl,LOINC public seed,ES full name
+LDL-C,2089-1,lab.ldl,LOINC public seed,Hyphenated
+C-LDL,2089-1,lab.ldl,LOINC public seed,Spanish lab printout
+Colesterol-LDL,2089-1,lab.ldl,LOINC public seed,Hyphenated ES
+HDL cholesterol,2085-9,lab.hdl,LOINC public seed,EN full name
+Colesterol HDL,2085-9,lab.hdl,LOINC public seed,ES full name
+HDL-C,2085-9,lab.hdl,LOINC public seed,Hyphenated
+C-HDL,2085-9,lab.hdl,LOINC public seed,Spanish lab printout
+Colesterol-HDL,2085-9,lab.hdl,LOINC public seed,Hyphenated ES
+Triglycerides,2571-8,lab.tg,LOINC public seed,EN full name
+Trigliceridos,2571-8,lab.tg,LOINC public seed,ES unaccented
+Triglicéridos,2571-8,lab.tg,LOINC public seed,ES accented
+Triglicerids,2571-8,lab.tg,LOINC public seed,CA full name
+Triglicèrids,2571-8,lab.tg,LOINC public seed,CA accented
+TG,2571-8,lab.tg,LOINC public seed,Abbreviation
+Apolipoprotein B,18843-0,lab.apob,LOINC public seed,EN full name
+Apolipoproteina B,18843-0,lab.apob,LOINC public seed,ES unaccented
+Apolipoproteína B,18843-0,lab.apob,LOINC public seed,ES accented
 ApoB,18843-0,lab.apob,LOINC public seed,Short form
-TSH,3016-3,lab.tsh,LOINC public seed,Thyroid stimulating hormone
-Thyroid stimulating hormone,3016-3,lab.tsh,LOINC public seed,TSH
-25-OH vitamin D,1989-3,lab.vitd,LOINC public seed,Vitamin D
-Vitamin D,1989-3,lab.vitd,LOINC public seed,25-OH vitamin D
-C-reactive protein,30522-7,lab.crp_hs,LOINC public seed,High-sensitivity assay
-CRP,30522-7,lab.crp_hs,LOINC public seed,High-sensitivity assay
+Apo B,18843-0,lab.apob,LOINC public seed,Spaced form
+Lipoprotein(a),18844-8,lab.lpa,LOINC public seed,EN full name
+Lipoproteina(a),18844-8,lab.lpa,LOINC public seed,ES unaccented
+Lipoproteína(a),18844-8,lab.lpa,LOINC public seed,ES accented
+Lp(a),18844-8,lab.lpa,LOINC public seed,Short form
+HbA1c,4548-4,lab.hba1c,LOINC public seed,Standard short
+Glycated hemoglobin,4548-4,lab.hba1c,LOINC public seed,EN full name
+Hemoglobin A1c,4548-4,lab.hba1c,LOINC public seed,EN alt
+Hemoglobina glicosilada,4548-4,lab.hba1c,LOINC public seed,ES full name
+Hemoglobina glucosilada,4548-4,lab.hba1c,LOINC public seed,ES alt
+Hemoglobina A1c,4548-4,lab.hba1c,LOINC public seed,ES alt
+Fasting glucose,1558-6,lab.glucose_fasting,LOINC public seed,EN full name
+Glucose fasting,1558-6,lab.glucose_fasting,LOINC public seed,EN alt
+Glucosa en ayunas,1558-6,lab.glucose_fasting,LOINC public seed,ES full name
+Glucosa basal,1558-6,lab.glucose_fasting,LOINC public seed,ES lab printout
+Glucosa plasmatica basal,1558-6,lab.glucose_fasting,LOINC public seed,ES alt
+Glucèmia basal,1558-6,lab.glucose_fasting,LOINC public seed,CA lab printout
+Insulin fasting,14932-7,lab.insulin_fasting,LOINC public seed,EN alt
+Fasting insulin,14932-7,lab.insulin_fasting,LOINC public seed,EN full name
+Insulina en ayunas,14932-7,lab.insulin_fasting,LOINC public seed,ES full name
+Insulina basal,14932-7,lab.insulin_fasting,LOINC public seed,ES/CA printout
+Creatinine,2160-0,lab.creatinine,LOINC public seed,EN full name
+Creatinina,2160-0,lab.creatinine,LOINC public seed,ES/CA name
+Creatinina serica,2160-0,lab.creatinine,LOINC public seed,ES alt
+Creatinina sèrica,2160-0,lab.creatinine,LOINC public seed,CA alt
+Cystatin C,20587-7,lab.cystatin_c,LOINC public seed,EN full name
+Cistatina C,20587-7,lab.cystatin_c,LOINC public seed,ES/CA name
 eGFR,48642-3,lab.egfr,LOINC public seed,Estimated glomerular filtration rate
+Filtrado glomerular,48642-3,lab.egfr,LOINC public seed,ES name
+Filtrat glomerular calculat,48642-3,lab.egfr,LOINC public seed,CA lab printout
+TFG estimada,48642-3,lab.egfr,LOINC public seed,ES alt abbreviation
+CKD-EPI eGFR,48642-3,lab.egfr,LOINC public seed,Formula label
+ALT,1742-6,lab.alt,LOINC public seed,Standard
+Alanine aminotransferase,1742-6,lab.alt,LOINC public seed,EN full name
+Alanina aminotransferasa,1742-6,lab.alt,LOINC public seed,ES full name
+Alanin aminotransferasa,1742-6,lab.alt,LOINC public seed,CA printout
+GPT,1742-6,lab.alt,LOINC public seed,European printout
+SGPT,1742-6,lab.alt,LOINC public seed,Alt printout
+AST,1920-8,lab.ast,LOINC public seed,Standard
+Aspartate aminotransferase,1920-8,lab.ast,LOINC public seed,EN full name
+Aspartato aminotransferasa,1920-8,lab.ast,LOINC public seed,ES full name
+Aspartat aminotransferasa,1920-8,lab.ast,LOINC public seed,CA printout
+GOT,1920-8,lab.ast,LOINC public seed,European printout
+SGOT,1920-8,lab.ast,LOINC public seed,Alt printout
+GGT,2324-2,lab.ggt,LOINC public seed,Standard
+Gamma-glutamyl transferase,2324-2,lab.ggt,LOINC public seed,EN full name
+Gamma-GT,2324-2,lab.ggt,LOINC public seed,European printout
+Gamma-glutamiltransferasa,2324-2,lab.ggt,LOINC public seed,ES/CA printout
+Gamma glutamil transpeptidasa,2324-2,lab.ggt,LOINC public seed,Alt printout
+Alkaline phosphatase,6768-6,lab.alkphos,LOINC public seed,EN full name
+Fosfatasa alcalina,6768-6,lab.alkphos,LOINC public seed,ES/CA name
+ALP,6768-6,lab.alkphos,LOINC public seed,EN abbreviation
+FA,6768-6,lab.alkphos,LOINC public seed,ES abbreviation
+LDH,2532-0,lab.ldh,LOINC public seed,Standard
+Lactate dehydrogenase,2532-0,lab.ldh,LOINC public seed,EN full name
+Lactato deshidrogenasa,2532-0,lab.ldh,LOINC public seed,ES name
+Lactat deshidrogenasa,2532-0,lab.ldh,LOINC public seed,CA name
+Creatine kinase,2157-6,lab.ck,LOINC public seed,EN full name
+Creatina quinasa,2157-6,lab.ck,LOINC public seed,ES name
+Creatin quinasa,2157-6,lab.ck,LOINC public seed,CA name
+CPK,2157-6,lab.ck,LOINC public seed,Alt abbreviation
+CK,2157-6,lab.ck,LOINC public seed,Short abbreviation
+Albumin,1751-7,lab.albumin,LOINC public seed,EN full name
+Albumina,1751-7,lab.albumin,LOINC public seed,ES unaccented
+Albúmina,1751-7,lab.albumin,LOINC public seed,ES/CA accented
+Total protein,2885-2,lab.total_protein,LOINC public seed,EN full name
+Proteinas totales,2885-2,lab.total_protein,LOINC public seed,ES unaccented
+Proteínas totales,2885-2,lab.total_protein,LOINC public seed,ES accented
+Proteines totals,2885-2,lab.total_protein,LOINC public seed,CA unaccented
+Proteïnes totals,2885-2,lab.total_protein,LOINC public seed,CA accented
+Total bilirubin,1975-2,lab.bilirubin_total,LOINC public seed,EN full name
+Bilirrubina total,1975-2,lab.bilirubin_total,LOINC public seed,ES/CA name
+Bilirubin total,1975-2,lab.bilirubin_total,LOINC public seed,EN alt
+Hemoglobin,718-7,lab.hemoglobin,LOINC public seed,EN full name
+Haemoglobin,718-7,lab.hemoglobin,LOINC public seed,UK spelling
+Hemoglobina,718-7,lab.hemoglobin,LOINC public seed,ES/CA name
+HGB,718-7,lab.hemoglobin,LOINC public seed,CBC short form
+MCV,4544-3,lab.mcv,LOINC public seed,EN short form
+VCM,4544-3,lab.mcv,LOINC public seed,ES/CA short form
+Mean corpuscular volume,4544-3,lab.mcv,LOINC public seed,EN full name
+Volumen corpuscular medio,4544-3,lab.mcv,LOINC public seed,ES full name
+Volum corpuscular mitja,4544-3,lab.mcv,LOINC public seed,CA full name
+Platelets,777-3,lab.platelets,LOINC public seed,EN name
+Platelet count,777-3,lab.platelets,LOINC public seed,EN alt
+Plaquetas,777-3,lab.platelets,LOINC public seed,ES name
+Plaquetes,777-3,lab.platelets,LOINC public seed,CA name
+PLT,777-3,lab.platelets,LOINC public seed,CBC short form
+WBC,6690-2,lab.wbc,LOINC public seed,Short form
+WBC count,6690-2,lab.wbc,LOINC public seed,Alt EN
+White blood cell count,6690-2,lab.wbc,LOINC public seed,EN full name
+Leucocitos,6690-2,lab.wbc,LOINC public seed,ES name
+Leucocits,6690-2,lab.wbc,LOINC public seed,CA name
+Red blood cell count,789-8,lab.rbc,LOINC public seed,EN full name
+RBC,789-8,lab.rbc,LOINC public seed,Short form
+Erythrocytes,789-8,lab.rbc,LOINC public seed,EN alt
+Hematies,789-8,lab.rbc,LOINC public seed,Spanish/Catalan unaccented
+Hematíes,789-8,lab.rbc,LOINC public seed,Spanish accented
+Eritrocitos,789-8,lab.rbc,LOINC public seed,ES alt
+Neutrophils,770-8,lab.neut_pct,LOINC public seed,EN name
+Neutrophil %,770-8,lab.neut_pct,LOINC public seed,EN alt
+Neutrofilos,770-8,lab.neut_pct,LOINC public seed,ES unaccented
+Neutrófilos,770-8,lab.neut_pct,LOINC public seed,ES accented
+Neutròfils,770-8,lab.neut_pct,LOINC public seed,CA accented
+Ferritin,11217-0,lab.ferritin,LOINC public seed,EN name
+Ferritina,11217-0,lab.ferritin,LOINC public seed,ES/CA name
+Ferritina serica,11217-0,lab.ferritin,LOINC public seed,ES alt
+Vitamin B12,2132-5,lab.b12,LOINC public seed,EN name
+Vitamina B12,2132-5,lab.b12,LOINC public seed,ES/CA name
+Cobalamin,2132-5,lab.b12,LOINC public seed,Alt EN
+Cobalamina,2132-5,lab.b12,LOINC public seed,Alt ES
+Folate,20970-9,lab.folate,LOINC public seed,EN name
+Folic acid,20970-9,lab.folate,LOINC public seed,Alt EN
+Folato,20970-9,lab.folate,LOINC public seed,ES name
+Acido folico,20970-9,lab.folate,LOINC public seed,ES unaccented
+Ácido fólico,20970-9,lab.folate,LOINC public seed,ES accented
+Acid folic,20970-9,lab.folate,LOINC public seed,CA unaccented
+25-OH vitamin D,1989-3,lab.vitd,LOINC public seed,EN full name
+Vitamin D,1989-3,lab.vitd,LOINC public seed,EN short
+Vitamina D,1989-3,lab.vitd,LOINC public seed,ES/CA short
+25-OH vitamina D,1989-3,lab.vitd,LOINC public seed,ES/CA full
+Calcidiol,1989-3,lab.vitd,LOINC public seed,Clinical synonym
+TSH,3016-3,lab.tsh,LOINC public seed,Thyroid stimulating hormone
+Thyroid stimulating hormone,3016-3,lab.tsh,LOINC public seed,EN full
+Tirotropina,3016-3,lab.tsh,LOINC public seed,ES synonym
+Tiroestimulina,3016-3,lab.tsh,LOINC public seed,ES alt
+Free T4,3024-3,lab.ft4,LOINC public seed,EN name
+FT4,3024-3,lab.ft4,LOINC public seed,Short form
+T4 libre,3024-3,lab.ft4,LOINC public seed,ES name
+Tiroxina libre,3024-3,lab.ft4,LOINC public seed,ES full
+T4 lliure,3024-3,lab.ft4,LOINC public seed,CA name
+C-reactive protein,30522-7,lab.crp_hs,LOINC public seed,EN full name
+hs-CRP,30522-7,lab.crp_hs,LOINC public seed,Short form
+CRP,30522-7,lab.crp_hs,LOINC public seed,Abbreviation
+Proteina C reactiva,30522-7,lab.crp_hs,LOINC public seed,ES unaccented
+Proteína C reactiva,30522-7,lab.crp_hs,LOINC public seed,ES accented
+PCR ultrasensible,30522-7,lab.crp_hs,LOINC public seed,ES high-sensitivity
+Proteïna C reactiva,30522-7,lab.crp_hs,LOINC public seed,CA accented
+Uric acid,1479-1,lab.uric_acid,LOINC public seed,EN full name
+Acido urico,1479-1,lab.uric_acid,LOINC public seed,ES unaccented
+Ácido úrico,1479-1,lab.uric_acid,LOINC public seed,ES accented
+Acid uric,1479-1,lab.uric_acid,LOINC public seed,CA unaccented
+Urato serico,1479-1,lab.uric_acid,LOINC public seed,ES alt
+Potassium,2823-3,lab.potassium,LOINC public seed,EN name
+Potasio,2823-3,lab.potassium,LOINC public seed,ES name
+Potasi,2823-3,lab.potassium,LOINC public seed,CA name
+Ion potasio,2823-3,lab.potassium,LOINC public seed,ES printout
+Sodium,2951-2,lab.sodium,LOINC public seed,EN name
+Sodio,2951-2,lab.sodium,LOINC public seed,ES name
+Sodi,2951-2,lab.sodium,LOINC public seed,CA name
+Ion sodio,2951-2,lab.sodium,LOINC public seed,ES printout
+Troponin,6598-7,lab.troponin,LOINC public seed,EN name
+Troponina,6598-7,lab.troponin,LOINC public seed,ES/CA name
+Troponin T,6598-7,lab.troponin,LOINC public seed,Alt printout
+Systolic blood pressure,8480-6,bp.systolic,LOINC public seed,EN vitals
+Tension arterial sistolica,8480-6,bp.systolic,LOINC public seed,ES vitals
+Diastolic blood pressure,8462-4,bp.diastolic,LOINC public seed,EN vitals
+Tension arterial diastolica,8462-4,bp.diastolic,LOINC public seed,ES vitals
+Resting heart rate,40450-8,hr.resting,LOINC public seed,EN vitals
+Frecuencia cardiaca en reposo,40450-8,hr.resting,LOINC public seed,ES vitals

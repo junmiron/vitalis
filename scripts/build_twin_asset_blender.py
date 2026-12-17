@@ -30,12 +30,12 @@ MORPHS = (
     ("fat_thigh_l", 0.025),
     ("fat_thigh_r", 0.025),
     ("muscle_global", 0.010),
-    ("muscle_chest", 0.018),
     ("muscle_arm_l", 0.018),
     ("muscle_arm_r", 0.018),
     ("muscle_thigh_l", 0.018),
     ("muscle_thigh_r", 0.018),
     ("waist_taper", 0.012),
+    ("hip_taper", 0.012),
 )
 
 # Small, deliberately conservative detail targets applied to the masculine presentation.
@@ -78,12 +78,12 @@ REGION_FACTORS: dict[str, dict[str, float]] = {
         "thigh_l": 0.15,
         "thigh_r": 0.15,
     },
-    "muscle_chest": {"chest": 1.0},
     "muscle_arm_l": {"arm_l": 1.0},
     "muscle_arm_r": {"arm_r": 1.0},
     "muscle_thigh_l": {"thigh_l": 1.0},
     "muscle_thigh_r": {"thigh_r": 1.0},
     "waist_taper": {"abdomen": -1.0, "hip": 0.35, "chest": 0.35},
+    "hip_taper": {"hip": 1.0, "abdomen": -0.25},
 }
 
 

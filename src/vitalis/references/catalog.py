@@ -6,11 +6,14 @@ All URLs are validated at load time against the approved educational domain allo
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import quote_plus, urlparse
 
 import yaml
+
+_SEARCH_TOKEN_RE = re.compile(r"[a-z0-9\u00c0-\u024f]+")
 
 ALLOWED_EDUCATIONAL_DOMAINS = frozenset(
     {
@@ -100,6 +103,59 @@ class ReferenceCatalog:
         """Look up curated educational reading for a metric pair regardless of order."""
         key = "+".join(sorted((a_metric, b_metric)))
         return self.entries.get(key)
+
+    def search(self, query: str, *, language: str = "en", limit: int = 5) -> list[ReferenceEntry]:
+        """Search educational topics deterministically across topic IDs, titles, and summaries."""
+        raw = (query or "").strip().lower()
+        if not raw or limit <= 0:
+            return []
+        if raw in self.entries:
+            return [self.entries[raw]]
+
+        lang = "es" if language == "es" else "en"
+        tokens = [tok for tok in _SEARCH_TOKEN_RE.findall(raw) if len(tok) >= 2]
+        if not tokens:
+            return []
+
+        scored: list[tuple[int, str, ReferenceEntry]] = []
+        for entry in self.entries.values():
+            tid_low = entry.topic_id.lower()
+            title_primary = (entry.title_es if lang == "es" else entry.title_en).lower()
+            title_secondary = (entry.title_en if lang == "es" else entry.title_es).lower()
+            summary_primary = (entry.summary_es if lang == "es" else entry.summary_en).lower()
+            summary_secondary = (entry.summary_en if lang == "es" else entry.summary_es).lower()
+
+            score = 0
+            if raw == title_primary:
+                score += 18
+            elif title_primary.startswith(raw):
+                score += 14
+            elif raw in tid_low:
+                score += 12
+            if raw in title_primary:
+                score += 10
+            elif raw in title_secondary:
+                score += 7
+            if entry.kind == "metric" and score > 0:
+                score += 6
+
+            for tok in tokens:
+                if tok in tid_low:
+                    score += 5
+                if tok in title_primary:
+                    score += 4
+                elif tok in title_secondary:
+                    score += 3
+                if tok in summary_primary:
+                    score += 2
+                elif tok in summary_secondary:
+                    score += 1
+
+            if score > 0:
+                scored.append((-score, len(title_primary), entry.topic_id, entry))
+
+        scored.sort(key=lambda item: (item[0], item[1], item[2]))
+        return [item[3] for item in scored[:limit]]
 
 
 def build_pair_educational_links(

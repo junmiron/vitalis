@@ -31,3 +31,8 @@
 ## ADR-008: User-Selected Body Presentation
 - **Decision**: Offer masculine and feminine Digital Twin presentations as a visual profile choice, with four calibrated assets and no inference from health data.
 - **Rationale**: Different body geometries need their own morph calibration; presentation is a user preference, not a clinical classification. Per-presentation assets keep the distinction explicit and safe.
+
+## ADR-009: Offline Inverse-Fitted Digital Twin with Canonical Base GLB + Per-Date Vertex Deltas
+- **Decision**: Keep the redesigned Anny-based Digital Twin engine inside Vitalis's offline-first embedded DuckDB and single-package (`src/vitalis/`) architecture (offline file imports only; optional local solver extra `vitalis[twin]` with lightweight/precomputed fallback for the static DuckDB-WASM demo), and deliver timelines via **one canonical Base GLB + quantized `Int16` per-date vertex deltas** rather than per-date baked GLBs.
+- **Rationale**: Preserves Vitalis's offline and privacy invariants (ADR-001 to ADR-003) and is backed by the local 3-model male comparison experiment (`1.18 MB` total for Base + 9 deltas vs. `4.26 MB` for 9 baked GLBs; `2.20–6.30 ms` continuous vertex LERP + live normal-displacement diff heatmap vs. `13.90–78.90 ms` discrete GLB swap; eliminates the `10/14` morph saturation observed in the existing 14-morph Studio model at `104 kg`).
+

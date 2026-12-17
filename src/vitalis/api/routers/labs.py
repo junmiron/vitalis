@@ -2,14 +2,22 @@
 
 from __future__ import annotations
 
+import hashlib
 import math
 from datetime import UTC, date, datetime
+from pathlib import Path
 
-from fastapi import APIRouter, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 
 from vitalis.analytics import run_analysis
 from vitalis.canonical import Catalog, LabObservation
-from vitalis.importers import LabPdfError, extract_lab_report
+from vitalis.importers import LabPdfError, apply_lab_qc, extract_lab_report
+from vitalis.importers.lab_pdf import LabExtraction, _build_candidate
+from vitalis.llm import GatewayError
+from vitalis.llm.vision_extract import (
+    LoopbackVisionLabExtractor,
+    VisionImageTooLargeError,
+)
 
 from ..schemas import LabResolveRequest, LabResolveResponse, LabUploadResponse
 from .health import state_of
@@ -18,6 +26,8 @@ router = APIRouter(prefix="/labs", tags=["labs"])
 
 _MAX_LAB_PDF_BYTES = 25 * 1024 * 1024  # 25 MiB
 _CHUNK_SIZE = 512 * 1024
+_IMAGE_EXTS = frozenset({".png", ".jpg", ".jpeg", ".webp"})
+_ALLOWED_EXTS = frozenset({".pdf", *_IMAGE_EXTS})
 
 
 async def _read_bounded(upload: UploadFile, limit: int) -> bytes:
@@ -34,13 +44,114 @@ async def _read_bounded(upload: UploadFile, limit: int) -> bytes:
 
 
 @router.post("/upload", response_model=LabUploadResponse)
-async def upload_lab_pdf(request: Request, file: UploadFile = File(...)) -> LabUploadResponse:
+async def upload_lab_pdf(
+    request: Request,
+    file: UploadFile = File(...),
+    use_vision: bool = Form(False),
+) -> LabUploadResponse:
     state = state_of(request)
     raw = await _read_bounded(file, _MAX_LAB_PDF_BYTES)
-    try:
-        extraction = extract_lab_report(raw, state.catalog)
-    except LabPdfError as exc:
-        raise HTTPException(422, detail={"code": "invalid_pdf", "message": str(exc)}) from exc
+    ext = Path(file.filename or "report.pdf").suffix.lower() or ".pdf"
+    if ext not in _ALLOWED_EXTS:
+        raise HTTPException(
+            422,
+            detail={
+                "code": "unsupported_lab_file",
+                "message": "upload a PDF, PNG, JPG, or WEBP lab document",
+            },
+        )
+    if ext in _IMAGE_EXTS and not use_vision:
+        raise HTTPException(
+            422,
+            detail={
+                "code": "vision_opt_in_required",
+                "message": "Enable local MedGemma 2 Vision opt-in to extract scanned lab photos.",
+            },
+        )
+
+    extraction: LabExtraction
+    if ext == ".pdf":
+        try:
+            extraction = extract_lab_report(raw, state.catalog)
+        except LabPdfError as exc:
+            raise HTTPException(422, detail={"code": "invalid_pdf", "message": str(exc)}) from exc
+    else:
+        extraction = LabExtraction(
+            report_id=f"lab-{hashlib.sha256(raw).hexdigest()[:16]}",
+            reported_at=None,
+            page_count=1,
+            extraction_method="medgemma2_vision",
+        )
+
+    if use_vision and (ext in _IMAGE_EXTS or len(extraction.candidates) == 0):
+        custom_extractor = getattr(state, "vision_extractor", None)
+        if custom_extractor is None:
+            if state.gateway is None:
+                raise HTTPException(
+                    503,
+                    detail={
+                        "code": "vision_llm_unavailable",
+                        "message": "Local LLM gateway is not configured for vision extraction.",
+                    },
+                )
+            llm_ok, _ = await state.probe_llm()
+            if not llm_ok:
+                raise HTTPException(
+                    503,
+                    detail={
+                        "code": "vision_llm_unavailable",
+                        "message": "Local LLM server is unreachable for vision extraction.",
+                    },
+                )
+            extractor = LoopbackVisionLabExtractor(state.gateway)
+        else:
+            extractor = custom_extractor
+
+        try:
+            vision_rows = await extractor.extract_rows(raw, ext.lstrip("."))
+        except VisionImageTooLargeError as exc:
+            raise HTTPException(
+                422, detail={"code": "image_too_large", "message": str(exc)}
+            ) from exc
+        except GatewayError as exc:
+            raise HTTPException(
+                503, detail={"code": "vision_llm_unavailable", "message": str(exc)}
+            ) from exc
+        except ValueError as exc:
+            raise HTTPException(422, detail={"code": "invalid_image", "message": str(exc)}) from exc
+
+        extraction.extraction_method = "medgemma2_vision"
+        aliases = state.catalog.alias_index()
+        if extraction.reported_at is None:
+            for r in vision_rows:
+                if r.reported_date:
+                    rep_dt, _ = _normalize_reported_at(r.reported_date)
+                    if rep_dt is not None:
+                        extraction.reported_at = rep_dt
+                        break
+        vision_candidates = []
+        for r in vision_rows:
+            cand = _build_candidate(
+                marker_raw=r.marker_raw,
+                value_raw=r.value_raw,
+                unit_raw=r.unit_raw,
+                ref_text=r.ref_text,
+                page=r.page,
+                panel=r.panel,
+                aliases=aliases,
+                catalog=state.catalog,
+                reported_at=extraction.reported_at,
+                loinc_hint=r.loinc_hint,
+                extraction_method="medgemma2_vision",
+            )
+            if cand is not None:
+                cand.extract_confidence = round(min(cand.extract_confidence, 0.75), 2)
+                if "vision_extracted" not in cand.reasons:
+                    cand.reasons.append("vision_extracted")
+                cand.needs_review = True
+                vision_candidates.append(cand)
+        extraction.candidates = vision_candidates
+        apply_lab_qc(extraction, state.catalog)
 
     rows = [
         {
@@ -60,6 +171,9 @@ async def upload_lab_pdf(request: Request, file: UploadFile = File(...)) -> LabU
             "flag_raw": c.flag_raw,
             "extract_confidence": c.extract_confidence,
             "mapping_confidence": c.mapping_confidence,
+            "extraction_method": c.extraction_method,
+            "loinc_code": c.loinc_code,
+            "suggested_mappings": c.suggested_mappings,
             "reasons": c.reasons,
             "reported_at": extraction.reported_at.isoformat() if extraction.reported_at else None,
         }
@@ -71,7 +185,11 @@ async def upload_lab_pdf(request: Request, file: UploadFile = File(...)) -> LabU
         "lab_upload",
         actor="user",
         entity=extraction.report_id,
-        detail={"page_count": extraction.page_count, "queued": len(rows)},
+        detail={
+            "page_count": extraction.page_count,
+            "queued": len(rows),
+            "extraction_method": extraction.extraction_method,
+        },
     )
     return LabUploadResponse(
         report_id=extraction.report_id,
@@ -79,6 +197,7 @@ async def upload_lab_pdf(request: Request, file: UploadFile = File(...)) -> LabU
         reported_at=extraction.reported_at,
         queued=len(rows),
         warnings=list(extraction.warnings),
+        extraction_method=extraction.extraction_method,  # type: ignore[arg-type]
     )
 
 

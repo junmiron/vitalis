@@ -5,10 +5,25 @@ from __future__ import annotations
 import re
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from .policy import ComplianceResult, verify_experimental_compliance, verify_text_compliance
 
+AssistantMode = Literal[
+    "llm",
+    "deterministic",
+    "refusal",
+    "experimental_unavailable",
+    "experimental_blocked",
+    "research_preview",
+]
+PhaStageName = Literal[
+    "orchestrator",
+    "data_science",
+    "domain_expert",
+    "reflective_companion",
+    "reflection",
+]
 SectionCategory = Literal["observed_data", "statistical_association", "data_quality", "methodology"]
 EpistemicLabel = Literal[
     "observed_data",
@@ -113,8 +128,35 @@ class ToolCallSpec(BaseModel):
         "get_educational_references",
         "get_peak_month_snapshot",
         "inspect_data_artifacts",
+        "execute_analytics_plan",
     ]
     arguments: dict[str, Any] = Field(default_factory=dict)
+
+
+class PhaStageTrace(BaseModel):
+    stage: PhaStageName
+    mode: Literal["deterministic", "llm"]
+    summary: str
+    duration_ms: int = 0
+
+
+class AnalyticsPlan(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    op: Literal[
+        "series_summary",
+        "period_compare",
+        "peak_month",
+        "correlations",
+        "labs_history",
+        "weekday_split",
+        "artifact_telemetry",
+        "search_references",
+    ]
+    metric_ids: list[str] = Field(default_factory=list, max_length=6)
+    window_days: int = Field(default=90, ge=7, le=3650)
+    period_days: int = Field(default=30, ge=7, le=180)
+    group_by: Literal["day", "week", "month"] = "day"
+    query: str = Field(default="", max_length=200)
 
 
 class ChatDecision(BaseModel):
@@ -130,13 +172,7 @@ class DataQueryAnswer(BaseModel):
     reliability_warning: str
     medical_disclaimer: str
     language: Literal["en", "es"] = "en"
-    mode: Literal[
-        "llm",
-        "deterministic",
-        "refusal",
-        "experimental_unavailable",
-        "experimental_blocked",
-    ] = "llm"
+    mode: AssistantMode = "llm"
     research_preview: bool = False
     preview_notice: str | None = None
 
@@ -159,6 +195,8 @@ class ResearchPreviewDraft(BaseModel):
     observed_evidence_ids: list[str] = Field(min_length=1)
     hypotheses: list[HypothesisCard] = Field(default_factory=list, max_length=3)
     literature_topics: list[LiteratureBridgeDraft] = Field(default_factory=list, max_length=3)
+    reflective_notes: list[str] = Field(default_factory=list, max_length=3)
+    data_quality_notes: list[str] = Field(default_factory=list, max_length=3)
     questions_for_professional: list[str] = Field(default_factory=list, max_length=3)
     language: Literal["en", "es"] = "en"
 
@@ -181,7 +219,10 @@ class ResearchPreviewAnswer(BaseModel):
     observed_evidence_ids: list[str] = Field(default_factory=list)
     hypotheses: list[HypothesisCard] = Field(default_factory=list)
     literature_cards: list[LiteratureCard] = Field(default_factory=list)
+    reflective_notes: list[str] = Field(default_factory=list)
+    data_quality_notes: list[str] = Field(default_factory=list)
     questions_for_professional: list[str] = Field(default_factory=list)
+    stage_traces: list[PhaStageTrace] = Field(default_factory=list)
     preview_notice: str
     reliability_warning: str
     medical_disclaimer: str
@@ -256,13 +297,7 @@ def finalize_chat_answer(
     draft: LLMChatDraft,
     *,
     slot_map: dict[str, str] | None = None,
-    mode: Literal[
-        "llm",
-        "deterministic",
-        "refusal",
-        "experimental_unavailable",
-        "experimental_blocked",
-    ] = "llm",
+    mode: AssistantMode = "llm",
     research_preview: bool = False,
 ) -> DataQueryAnswer:
     lang = draft.language if draft.language in RELIABILITY_WARNINGS else "en"
@@ -368,6 +403,8 @@ def validate_research_preview(
                 )
                 for lit in draft.literature_topics
             ],
+            "reflective_notes": [hydrate_slots(n, slot_map) for n in draft.reflective_notes],
+            "data_quality_notes": [hydrate_slots(n, slot_map) for n in draft.data_quality_notes],
             "questions_for_professional": [
                 hydrate_slots(q, slot_map) for q in draft.questions_for_professional
             ],
@@ -381,6 +418,8 @@ def validate_research_preview(
         cited.extend(h.supporting_evidence_ids)
     for lit in hydrated.literature_topics:
         texts.append(lit.general_concept)
+    texts.extend(hydrated.reflective_notes)
+    texts.extend(hydrated.data_quality_notes)
     texts.extend(hydrated.questions_for_professional)
 
     res = verify_experimental_compliance(
@@ -405,6 +444,8 @@ def validate_research_preview(
 
 
 __all__ = [
+    "AnalyticsPlan",
+    "AssistantMode",
     "ChatDecision",
     "ComplianceAuditSummary",
     "DataQueryAnswer",
@@ -418,6 +459,8 @@ __all__ = [
     "LiteratureBridgeDraft",
     "LiteratureCard",
     "MEDICAL_DISCLAIMERS",
+    "PhaStageName",
+    "PhaStageTrace",
     "RELIABILITY_WARNINGS",
     "RESEARCH_PREVIEW_NOTICES",
     "ResearchChatDecision",

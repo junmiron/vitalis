@@ -10,6 +10,28 @@ import { ResearchPreviewCard, type NotebookPinItem } from '../components/Researc
 import { ResearchPreviewModal } from '../components/ResearchPreviewModal';
 import { SegmentedControl } from '../components/SegmentedControl';
 import { useI18n } from '../i18n/LanguageProvider';
+import type { StringKey } from '../i18n/strings';
+
+const NOTEBOOK_STORAGE_KEY = 'vitalis.research_notebook.v1';
+
+const STAGE_LABEL_KEYS: Record<string, StringKey> = {
+  orchestrator: 'phaStageOrchestrator',
+  data_science: 'phaStageDataScience',
+  domain_expert: 'phaStageDomainExpert',
+  reflective_companion: 'phaStageReflective',
+  reflection: 'phaStageReflection',
+};
+
+function loadSavedNotebook(): NotebookPinItem[] {
+  try {
+    const raw = window.localStorage.getItem(NOTEBOOK_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as NotebookPinItem[]) : [];
+  } catch {
+    return [];
+  }
+}
 
 interface ChatMessage {
   id: string;
@@ -64,9 +86,16 @@ export function DataAssistantPage() {
   const [consentBusy, setConsentBusy] = useState(false);
   const [showSettings, setShowSettings] = useState(() => searchParams.get('settings') === '1');
   const [showNotebook, setShowNotebook] = useState(false);
-  const [pinnedNotes, setPinnedNotes] = useState<NotebookPinItem[]>([]);
+  const [pinnedNotes, setPinnedNotes] = useState<NotebookPinItem[]>(() => loadSavedNotebook());
+  const [activeStage, setActiveStage] = useState<{ stage: string; status: string; summary: string } | null>(null);
   const [streamingText, setStreamingText] = useState('');
   const [busy, setBusy] = useState(false);
+  const [webGpuOpen, setWebGpuOpen] = useState(false);
+  const [webGpuReady, setWebGpuReady] = useState(false);
+  const [webGpuBusy, setWebGpuBusy] = useState(false);
+  const [webGpuStatus, setWebGpuStatus] = useState<string | null>(null);
+  const [hfUriInput, setHfUriInput] = useState('hf://litert-community/medgemma-2-e4b-it-litert-lm');
+  const [hfTokenInput, setHfTokenInput] = useState('');
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const researchPreviewRef = useRef(false);
@@ -122,6 +151,14 @@ export function DataAssistantPage() {
       block: 'end',
     });
   }, [messages.length, streamingText]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(NOTEBOOK_STORAGE_KEY, JSON.stringify(pinnedNotes));
+    } catch {
+      // Ignore storage quota errors cleanly
+    }
+  }, [pinnedNotes]);
 
   const pinnedIds = useMemo(() => new Set(pinnedNotes.map((n) => n.id)), [pinnedNotes]);
 
@@ -183,6 +220,7 @@ export function DataAssistantPage() {
     setMessages((prev) => [...prev, userMsg]);
     setQuestion('');
     setStreamingText('');
+    setActiveStage(null);
     setBusy(true);
     setError(null);
 
@@ -200,6 +238,9 @@ export function DataAssistantPage() {
           research_preview: researchPreview,
         },
         {
+          onStage: (ev) => {
+            setActiveStage(ev);
+          },
           onDelta: (delta) => {
             accumulated += delta;
             setStreamingText(accumulated);
@@ -210,6 +251,7 @@ export function DataAssistantPage() {
               { id: `a-${Date.now()}`, role: 'assistant', content: resp.answer, meta: resp },
             ]);
             setStreamingText('');
+            setActiveStage(null);
           },
         },
         ctrl.signal,
@@ -220,6 +262,7 @@ export function DataAssistantPage() {
       }
     } finally {
       setBusy(false);
+      setActiveStage(null);
     }
   }
 
@@ -252,17 +295,17 @@ export function DataAssistantPage() {
           <p className="mt-1 text-sm text-slate-400">{t('assistantSubtitle')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <SegmentedControl<AssistantMode>
+            ariaLabel={t('assistantTitle')}
+            value={researchPreview ? 'research_preview' : 'standard'}
+            onChange={(m) => void handleModeChange(m)}
+            options={[
+              { value: 'standard', label: t('modeStandard') },
+              { value: 'research_preview', label: `⚗ ${t('modeResearchPreview')}` },
+            ]}
+          />
           {!demoMode && (
             <>
-              <SegmentedControl<AssistantMode>
-                ariaLabel={t('assistantTitle')}
-                value={researchPreview ? 'research_preview' : 'standard'}
-                onChange={(m) => void handleModeChange(m)}
-                options={[
-                  { value: 'standard', label: t('modeStandard') },
-                  { value: 'research_preview', label: `⚗ ${t('modeResearchPreview')}` },
-                ]}
-              />
               {llmOnline !== null && (
                 <span
                   className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${
@@ -348,15 +391,165 @@ export function DataAssistantPage() {
       {llmOnline === false && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/[0.08] bg-[#0b1120]/80 p-3 text-xs text-slate-300">
           <span>{demoMode ? t('demoAssistantHint') : researchPreview ? t('rpOfflineWarn') : t('assistantOfflineHint')}</span>
-          {!demoMode && !showSettings && (
+          {demoMode ? (
             <button
               type="button"
-              onClick={() => setShowSettings(true)}
-              className="rounded border border-white/[0.15] px-2 py-0.5 text-xs text-sky-300 hover:bg-white/[0.06]"
+              onClick={async () => {
+                if (!demoMode) return;
+                setWebGpuOpen((prev) => !prev);
+                const mod = await window.__VITALIS_DEMO_WEBGPU__?.();
+                if (!mod) return;
+                const { probeWebGpuSupport, hasOpfsCachedModel } = mod;
+                const [probe, cached] = await Promise.all([probeWebGpuSupport(), hasOpfsCachedModel()]);
+                if (!probe.supported) {
+                  setWebGpuStatus(probe.reason || t('demoWebGpuUnsupported'));
+                } else if (cached.cached) {
+                  setWebGpuStatus(
+                    `WebGPU OK · OPFS ${(cached.sizeBytes / (1024 ** 3)).toFixed(2)} GiB`,
+                  );
+                } else {
+                  setWebGpuStatus('WebGPU + OPFS ready');
+                }
+              }}
+              className="rounded border border-sky-500/40 px-2.5 py-0.5 text-xs text-sky-300 hover:bg-sky-500/10"
             >
-              {t('llmConfigureBtn')}
+              {webGpuReady ? `✓ ${t('demoWebGpuStatusReady')}` : t('demoWebGpuBtn')}
             </button>
+          ) : (
+            !showSettings && (
+              <button
+                type="button"
+                onClick={() => setShowSettings(true)}
+                className="rounded border border-white/[0.15] px-2 py-0.5 text-xs text-sky-300 hover:bg-white/[0.06]"
+              >
+                {t('llmConfigureBtn')}
+              </button>
+            )
           )}
+        </div>
+      )}
+
+      {demoMode && webGpuOpen && (
+        <div className="rounded-xl border border-sky-500/30 bg-[#0b1120]/90 p-4 text-xs text-slate-200 space-y-3">
+          <p className="text-slate-400">{t('demoWebGpuPrivacyNote')}</p>
+          {webGpuStatus && <div className="font-mono text-[11px] text-sky-300">{webGpuStatus}</div>}
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="rounded-lg border border-white/[0.15] bg-white/[0.04] px-3 py-1.5 cursor-pointer hover:bg-white/[0.08]">
+              <span>{t('demoWebGpuLoadFile')}</span>
+              <input
+                type="file"
+                accept=".litertlm"
+                disabled={webGpuBusy}
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  e.currentTarget.value = '';
+                  if (!file || !demoMode) return;
+                  setWebGpuBusy(true);
+                  setError(null);
+                  try {
+                    const mod = await window.__VITALIS_DEMO_WEBGPU__?.();
+                    if (!mod) return;
+                    const { importLocalModelToOpfs, enableWebGpuFromOpfs } = mod;
+                    await importLocalModelToOpfs(file, (loaded, total) => {
+                      const pct = total > 0 ? Math.round((loaded / total) * 100) : 0;
+                      setWebGpuStatus(`OPFS streaming: ${pct}%`);
+                    });
+                    setWebGpuStatus('Initializing WebGPU MedGemma 2…');
+                    await enableWebGpuFromOpfs();
+                    setWebGpuReady(true);
+                    setWebGpuStatus(t('demoWebGpuStatusReady'));
+                  } catch (err) {
+                    setWebGpuReady(false);
+                    setError(err instanceof Error ? err.message : 'WebGPU load failed');
+                  } finally {
+                    setWebGpuBusy(false);
+                  }
+                }}
+                className="sr-only"
+              />
+            </label>
+            <button
+              type="button"
+              disabled={webGpuBusy}
+              onClick={async () => {
+                if (!demoMode) return;
+                setWebGpuBusy(true);
+                try {
+                  const mod = await window.__VITALIS_DEMO_WEBGPU__?.();
+                  if (!mod) return;
+                  await mod.clearOpfsModelCache();
+                  setWebGpuReady(false);
+                  setWebGpuStatus('OPFS cache cleared');
+                } finally {
+                  setWebGpuBusy(false);
+                }
+              }}
+              className="rounded-lg border border-white/[0.12] px-2.5 py-1.5 text-slate-300 hover:bg-white/[0.06] disabled:opacity-50"
+            >
+              {t('demoWebGpuClearCache')}
+            </button>
+            {webGpuReady && (
+              <button
+                type="button"
+                disabled={webGpuBusy}
+                onClick={async () => {
+                  if (!demoMode) return;
+                  const mod = await window.__VITALIS_DEMO_WEBGPU__?.();
+                  if (!mod) return;
+                  await mod.disableWebGpuEngine();
+                  setWebGpuReady(false);
+                  setWebGpuStatus('Tier 0 active');
+                }}
+                className="rounded-lg border border-amber-500/40 px-2.5 py-1.5 text-amber-200 hover:bg-amber-500/10"
+              >
+                {t('demoWebGpuDisableBtn')}
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              value={hfUriInput}
+              onChange={(e) => setHfUriInput(e.target.value)}
+              disabled={webGpuBusy}
+              className="min-w-[240px] flex-1 rounded-lg border border-white/[0.12] bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+            />
+            <input
+              type="password"
+              autoComplete="off"
+              placeholder={t('demoWebGpuHfTokenLabel')}
+              value={hfTokenInput}
+              onChange={(e) => setHfTokenInput(e.target.value)}
+              disabled={webGpuBusy}
+              className="min-w-[200px] rounded-lg border border-white/[0.12] bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+            />
+            <button
+              type="button"
+              disabled={webGpuBusy || !hfUriInput.trim()}
+              onClick={async () => {
+                if (!demoMode) return;
+                setWebGpuBusy(true);
+                setError(null);
+                try {
+                  const mod = await window.__VITALIS_DEMO_WEBGPU__?.();
+                  if (!mod) return;
+                  setWebGpuStatus('Loading model from HF URI…');
+                  await mod.enableWebGpuFromHf(hfUriInput.trim(), hfTokenInput);
+                  setHfTokenInput('');
+                  setWebGpuReady(true);
+                  setWebGpuStatus(t('demoWebGpuStatusReady'));
+                } catch (err) {
+                  setWebGpuReady(false);
+                  setError(err instanceof Error ? err.message : 'WebGPU HF load failed');
+                } finally {
+                  setWebGpuBusy(false);
+                }
+              }}
+              className="rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-500 disabled:opacity-50"
+            >
+              {t('demoWebGpuHfLoadBtn')}
+            </button>
+          </div>
         </div>
       )}
 
@@ -509,6 +702,16 @@ export function DataAssistantPage() {
             </div>
           );
         })}
+
+        {busy && activeStage && !streamingText && (
+          <div className="mr-3 flex items-center gap-2 rounded-lg border border-sky-400/25 bg-[#060911]/80 px-3.5 py-2 text-xs text-slate-300 sm:mr-8">
+            <span aria-hidden="true" className="h-2 w-2 animate-pulse rounded-full bg-sky-400" />
+            <span className="font-medium text-sky-200">
+              {STAGE_LABEL_KEYS[activeStage.stage] ? t(STAGE_LABEL_KEYS[activeStage.stage]) : activeStage.stage}
+            </span>
+            {activeStage.summary && <span className="text-slate-400">· {activeStage.summary}</span>}
+          </div>
+        )}
 
         {streamingText && (
           <div

@@ -209,3 +209,61 @@ def test_legacy_v1_schema_auto_migration(tmp_path: Path) -> None:
         tables = {t[0] for t in store.cursor().execute("SHOW TABLES").fetchall()}
         assert "triage_event" not in tables
         assert "source_alias" in tables
+
+
+def test_legacy_lab_review_queue_migration_and_by_name_restore(tmp_path: Path) -> None:
+    import duckdb
+
+    from vitalis.canonical import export_archive, import_archive
+
+    db_file = tmp_path / "legacy_queue.duckdb"
+    conn = duckdb.connect(str(db_file))
+    conn.execute("""
+        CREATE SEQUENCE IF NOT EXISTS seq_lab_review_id START 1;
+        CREATE TABLE lab_review_queue (
+            review_id          UBIGINT PRIMARY KEY DEFAULT nextval('seq_lab_review_id'),
+            report_id          VARCHAR NOT NULL,
+            page               INTEGER NOT NULL DEFAULT 1,
+            panel              VARCHAR NOT NULL DEFAULT 'labs',
+            marker_raw         VARCHAR NOT NULL,
+            value_raw          VARCHAR NOT NULL,
+            unit_raw           VARCHAR NOT NULL DEFAULT '',
+            source_line        VARCHAR NOT NULL,
+            metric_id          VARCHAR,
+            value_parsed       DOUBLE,
+            value_canonical    DOUBLE,
+            unit_canonical     VARCHAR,
+            ref_low            DOUBLE,
+            ref_high           DOUBLE,
+            ref_text           VARCHAR,
+            flag_raw           VARCHAR,
+            extract_confidence DOUBLE NOT NULL DEFAULT 0.0,
+            mapping_confidence DOUBLE,
+            reasons_json       VARCHAR NOT NULL DEFAULT '[]',
+            reported_at        VARCHAR,
+            status             VARCHAR NOT NULL DEFAULT 'pending',
+            created_at         TIMESTAMPTZ NOT NULL,
+            resolved_at        TIMESTAMPTZ
+        );
+        INSERT INTO lab_review_queue (
+            report_id, marker_raw, value_raw, source_line, created_at
+        ) VALUES ('rep-1', 'HDL', '58', 'HDL | 58 | mg/dL', CURRENT_TIMESTAMP);
+    """)
+    conn.close()
+
+    catalog = load_catalog(CATALOG_PATH)
+    with DuckDBStore(db_file) as store:
+        store.sync_catalog(catalog)
+        rows = store.list_lab_extractions(status="pending")
+        assert len(rows) == 1
+        assert rows[0]["extraction_method"] == "pymupdf_table"
+        assert rows[0]["loinc_code"] is None
+        assert rows[0]["suggested_mappings"] == []
+        archive_bytes = export_archive(store)
+
+    with DuckDBStore(":memory:") as dst:
+        dst.sync_catalog(catalog)
+        import_archive(dst, archive_bytes)
+        restored = dst.list_lab_extractions(status="pending")
+        assert len(restored) == 1
+        assert restored[0]["report_id"] == "rep-1"

@@ -155,6 +155,26 @@ def test_regression_table_changes_returned_morphs(tmp_path: Path) -> None:
     assert set(with_morphs) == set(ALL_MORPH_NAMES)
 
 
+def test_body_model_waist_override_and_chest_input(tmp_path: Path) -> None:
+    observations = [
+        _obs("weight.kg", REFERENCE.weight_kg),
+        _obs("height.cm", REFERENCE.height_cm),
+        _obs("body.fat_mass.kg", REFERENCE.fat_mass_kg + 2.0),
+        _obs("body.muscle.kg", REFERENCE.muscle_kg + 2.0),
+        _obs("body.fat.pct", 22.0),
+        _obs("waist.circumference", 82.0),
+    ]
+    query = "/v1/analytics/body-model?window_days=90&waist_cm=110&chest_cm=120"
+    with app_context(tmp_path, observations) as client:
+        recorded = _day_point(client)
+        overridden = _day_point(client, query)
+    assert recorded["inputs"]["waist_cm"] == 82.0
+    assert recorded["inputs"]["chest_cm"] is None
+    assert overridden["inputs"]["waist_cm"] == 110.0
+    assert overridden["inputs"]["chest_cm"] == 120.0
+    assert overridden["morphs"]["waist_taper"] != recorded["morphs"]["waist_taper"]
+
+
 def test_body_model_rejects_overlong_window_and_missing_calibration(tmp_path: Path) -> None:
     app = _app(tmp_path)
     with TestClient(app) as client:

@@ -21,12 +21,12 @@ EXPECTED_NAMES = (
     "fat_thigh_l",
     "fat_thigh_r",
     "muscle_global",
-    "muscle_chest",
     "muscle_arm_l",
     "muscle_arm_r",
     "muscle_thigh_l",
     "muscle_thigh_r",
     "waist_taper",
+    "hip_taper",
 )
 REGIONS = {
     "fat_global": "head_shins_feet_hands",
@@ -37,15 +37,15 @@ REGIONS = {
     "fat_thigh_l": "thigh_l",
     "fat_thigh_r": "thigh_r",
     "muscle_global": "full_body",
-    "muscle_chest": "chest",
     "muscle_arm_l": "arm_l",
     "muscle_arm_r": "arm_r",
     "muscle_thigh_l": "thigh_l",
     "muscle_thigh_r": "thigh_r",
     "waist_taper": "waist",
+    "hip_taper": "hip",
 }
 TISSUE = {
-    name: ("shape" if name == "waist_taper" else name.split("_")[0]) for name in EXPECTED_NAMES
+    name: ("shape" if name.endswith("_taper") else name.split("_")[0]) for name in EXPECTED_NAMES
 }
 
 

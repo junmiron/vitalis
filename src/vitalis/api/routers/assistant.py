@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import json
 from dataclasses import asdict
 
@@ -28,6 +30,7 @@ from ..schemas import (
     LLMConfigUpdateRequest,
     LLMTestRequest,
     LLMTestResponse,
+    PhaStageTraceOut,
     ResearchPreviewConfigRequest,
     ResearchPreviewConfigResponse,
     ResearchPreviewPayload,
@@ -162,7 +165,12 @@ async def summarize_data(request: Request, body: SummarizeRequest) -> dict[str, 
     }
 
 
-async def _run_chat_turn(request: Request, body: AssistantChatRequest) -> AssistantChatResponse:
+async def _run_chat_turn(
+    request: Request,
+    body: AssistantChatRequest,
+    *,
+    on_stage=None,
+) -> AssistantChatResponse:
     state = state_of(request)
     if body.research_preview and not state.research_preview_enabled:
         raise HTTPException(
@@ -198,6 +206,7 @@ async def _run_chat_turn(request: Request, body: AssistantChatRequest) -> Assist
         packet=packet,
         ref_catalog=state.ref_catalog,
         research_preview=body.research_preview,
+        on_stage=on_stage,
     )
     if body.research_preview:
         state.store.append_audit(
@@ -219,6 +228,9 @@ async def _run_chat_turn(request: Request, body: AssistantChatRequest) -> Assist
         if result.compliance_audit is not None
         else None
     )
+    stage_traces_out = [
+        PhaStageTraceOut.model_validate(s.model_dump()) for s in result.stage_traces
+    ]
     return AssistantChatResponse(
         answer=result.answer.answer,
         epistemic_label=result.answer.epistemic_label,
@@ -226,6 +238,7 @@ async def _run_chat_turn(request: Request, body: AssistantChatRequest) -> Assist
         reference_topics=result.answer.reference_topics,
         references=result.references,
         tool_traces=[asdict(t) for t in result.tool_traces],
+        stage_traces=stage_traces_out,
         charts=[AssistantChart.model_validate(c) for c in result.charts],
         reliability_warning=result.answer.reliability_warning,
         medical_disclaimer=result.answer.medical_disclaimer,
@@ -351,15 +364,71 @@ async def chat(request: Request, body: AssistantChatRequest) -> AssistantChatRes
 
 @router.post("/chat/stream")
 async def chat_stream(request: Request, body: AssistantChatRequest) -> StreamingResponse:
-    """Stream compliant, verified assistant chunks via standard SSE (`\\n\\n` framing)."""
-    response = await _run_chat_turn(request, body)
+    """Stream live PHA stage events, keepalives, and grounded SSE deltas immediately."""
+    state = state_of(request)
+    if body.research_preview and not state.research_preview_enabled:
+        raise HTTPException(
+            403,
+            detail={
+                "code": "research_preview_consent_required",
+                "message": "Explicit consent is required to use Experimental AI Research Preview Mode.",
+            },
+        )
+
+    queue: asyncio.Queue[tuple[str, object]] = asyncio.Queue()
+
+    async def _on_stage(trace_ev: dict[str, object]) -> None:
+        await queue.put(("stage", trace_ev))
+
+    async def _worker() -> None:
+        try:
+            resp = await _run_chat_turn(request, body, on_stage=_on_stage)
+            await queue.put(("result", resp))
+        except Exception as exc:
+            await queue.put(("error", exc))
+
+    task = asyncio.create_task(_worker())
 
     async def event_stream():
-        text = response.answer
-        for i in range(0, len(text), 24):
-            chunk = text[i : i + 24]
-            yield f"data: {json.dumps({'delta': chunk}, ensure_ascii=False)}\n\n"
-        done_payload = {"done": True, "response": response.model_dump(mode="json")}
-        yield f"data: {json.dumps(done_payload, ensure_ascii=False)}\n\n"
+        try:
+            while True:
+                if await request.is_disconnected():
+                    return
+                try:
+                    kind, item = await asyncio.wait_for(queue.get(), timeout=10.0)
+                except TimeoutError:
+                    yield ": keepalive\n\n"
+                    continue
+                if kind == "stage":
+                    assert isinstance(item, dict)
+                    yield f"data: {json.dumps(item, ensure_ascii=False)}\n\n"
+                    continue
+                if kind == "error":
+                    err_msg = str(item)
+                    err_payload = {
+                        "event": "error",
+                        "code": "assistant_error",
+                        "message": err_msg,
+                    }
+                    yield f"data: {json.dumps(err_payload, ensure_ascii=False)}\n\n"
+                    return
+                response = item
+                assert isinstance(response, AssistantChatResponse)
+                text = response.answer
+                for i in range(0, len(text), 24):
+                    chunk = text[i : i + 24]
+                    yield f"data: {json.dumps({'delta': chunk}, ensure_ascii=False)}\n\n"
+                done_payload = {"done": True, "response": response.model_dump(mode="json")}
+                yield f"data: {json.dumps(done_payload, ensure_ascii=False)}\n\n"
+                return
+        finally:
+            if not task.done():
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
 
-    return StreamingResponse(event_stream(), media_type="text/event-stream")
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )

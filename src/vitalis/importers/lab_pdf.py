@@ -16,11 +16,12 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from typing import Any
 
 from vitalis.canonical import (
     Catalog,
     UnitError,
-    normalise_marker_name,
+    map_marker,
     normalise_unit,
     to_canonical_value,
 )
@@ -88,6 +89,9 @@ class LabCandidate:
     flag_raw: str | None = None
     extract_confidence: float = 1.0
     mapping_confidence: float | None = None
+    extraction_method: str = "pymupdf_table"
+    loinc_code: str | None = None
+    suggested_mappings: list[dict[str, Any]] = field(default_factory=list)
     needs_review: bool = True
     reasons: list[str] = field(default_factory=list)
 
@@ -105,6 +109,7 @@ class LabExtraction:
     warnings: list[str] = field(default_factory=list)
     qc_issues: list[LabQcIssue] = field(default_factory=list)
     skipped_non_numeric: int = 0
+    extraction_method: str = "pymupdf_table"
 
     @property
     def needs_review(self) -> list[LabCandidate]:
@@ -198,6 +203,8 @@ def _build_candidate(
     aliases: dict[tuple[str, str], str],
     catalog: Catalog,
     reported_at: datetime | None,
+    loinc_hint: str | None = None,
+    extraction_method: str = "pymupdf_table",
 ) -> LabCandidate | None:
     value, flag, bound, repairs = _parse_value(value_raw)
     if value is None:
@@ -213,6 +220,7 @@ def _build_candidate(
         unit_raw=unit_raw,
         ref_text=ref_text,
         flag_raw=flag,
+        extraction_method=extraction_method,
         needs_review=True,
     )
     if bound:
@@ -222,14 +230,17 @@ def _build_candidate(
     for repair in repairs:
         candidate.reasons.append(repair)
 
-    metric_id = aliases.get((ALIAS_KEY, normalise_marker_name(marker_raw)))
+    match = map_marker(marker_raw, catalog, loinc_hint=loinc_hint, aliases=aliases)
+    metric_id = match.metric_id
+    candidate.loinc_code = match.loinc_code
+    candidate.suggested_mappings = list(match.suggested_mappings)
     confidence = 1.0
     if metric_id is None:
         confidence -= _PENALTY["no_metric"]
         candidate.reasons.append("marker not in the catalogue")
     else:
         candidate.metric_id = metric_id
-        candidate.mapping_confidence = 1.0
+        candidate.mapping_confidence = match.confidence
         metric = catalog.get(metric_id)
         if not unit_raw:
             confidence -= _PENALTY["no_unit"]

@@ -34,6 +34,8 @@ from .structured import (
     MEDICAL_DISCLAIMERS,
     RELIABILITY_WARNINGS,
     RESEARCH_PREVIEW_NOTICES,
+    AnalyticsPlan,
+    AssistantMode,
     ChatDecision,
     ComplianceAuditSummary,
     DataQueryAnswer,
@@ -44,6 +46,8 @@ from .structured import (
     LiteratureCard,
     LLMChatDraft,
     LLMNarrativeDraft,
+    PhaStageName,
+    PhaStageTrace,
     ResearchChatDecision,
     ResearchPreviewAnswer,
     ResearchPreviewDraft,
@@ -54,6 +58,8 @@ from .structured import (
 )
 
 __all__ = [
+    "AnalyticsPlan",
+    "AssistantMode",
     "AssistantResult",
     "ChatDecision",
     "ComplianceAuditSummary",
@@ -74,6 +80,8 @@ __all__ = [
     "ModelRouter",
     "NarrativeOutcome",
     "PROMPT_VERSION",
+    "PhaStageName",
+    "PhaStageTrace",
     "RELIABILITY_WARNINGS",
     "RESEARCH_PREVIEW_NOTICES",
     "RESEARCH_PREVIEW_PROMPT_VERSION",

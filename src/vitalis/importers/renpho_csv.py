@@ -191,7 +191,13 @@ class RenphoCsvImporter:
         if not date_raw:
             return None
         clean_date = date_raw.split(" ")[0].strip()
-        for fmt in ("%Y.%m.%d", "%Y-%m-%d", "%Y/%m/%d", "%m/%d/%Y", "%d/%m/%Y"):
+        is_spanish_headers = bool(row.get("Fecha") and not row.get("Date"))
+        formats = (
+            ("%Y.%m.%d", "%Y-%m-%d", "%Y/%m/%d", "%d/%m/%Y", "%m/%d/%Y")
+            if is_spanish_headers
+            else ("%Y.%m.%d", "%Y-%m-%d", "%Y/%m/%d", "%m/%d/%Y", "%d/%m/%Y")
+        )
+        for fmt in formats:
             try:
                 d = datetime.strptime(clean_date, fmt)
                 if time_raw:

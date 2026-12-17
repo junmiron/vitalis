@@ -30,7 +30,6 @@ FAT_TARGET_KG = {
 }
 MUSCLE_TARGET_KG = {
     "muscle_global": 1.4,
-    "muscle_chest": 0.95,
     "muscle_arm_l": 0.4,
     "muscle_arm_r": 0.4,
     "muscle_thigh_l": 0.75,
@@ -40,6 +39,7 @@ REGION_TISSUE = {
     **{name: "fat" for name in FAT_TARGET_KG},
     **{name: "muscle" for name in MUSCLE_TARGET_KG},
     "waist_taper": "shape",
+    "hip_taper": "shape",
 }
 
 MORPH_REGIONS: dict[str, dict[str, float]] = {
@@ -71,12 +71,12 @@ MORPH_REGIONS: dict[str, dict[str, float]] = {
             "thigh_r",
         )
     },
-    "muscle_chest": {"torso_chest": 1.0},
     "muscle_arm_l": {"arm_l": 1.0},
     "muscle_arm_r": {"arm_r": 1.0},
     "muscle_thigh_l": {"thigh_l": 1.0},
     "muscle_thigh_r": {"thigh_r": 1.0},
     "waist_taper": {"torso_waist": -1.0, "torso_hip": 0.35, "torso_chest": 0.35},
+    "hip_taper": {"torso_hip": 1.0, "torso_waist": -0.25},
 }
 
 
@@ -481,20 +481,21 @@ def main() -> None:
                 "waist_cm_per_unit": round(waist_delta, 4),
             }
         )
-    waist_unit = morph_delta(mesh, "waist_taper", 0.012, direction)
-    targets["waist_taper"] = waist_unit
-    waist_delta = waist_perimeter(mesh, vertices + waist_unit) - base_waist
-    shape_keys.append(
-        {
-            "name": "waist_taper",
-            "region": "waist",
-            "tissue": "shape",
-            "kg_per_unit": 0.0,
-            "waist_cm_per_unit": round(waist_delta, 4),
-        }
-    )
+    for name, region in (("waist_taper", "waist"), ("hip_taper", "hip")):
+        unit = morph_delta(mesh, name, 0.012, direction)
+        targets[name] = unit
+        waist_delta = waist_perimeter(mesh, vertices + unit) - base_waist
+        shape_keys.append(
+            {
+                "name": name,
+                "region": region,
+                "tissue": "shape",
+                "kg_per_unit": 0.0,
+                "waist_cm_per_unit": round(waist_delta, 4),
+            }
+        )
 
-    target_names = [*FAT_TARGET_KG, *MUSCLE_TARGET_KG, "waist_taper"]
+    target_names = [*FAT_TARGET_KG, *MUSCLE_TARGET_KG, "waist_taper", "hip_taper"]
     body_targets = [targets[name] for name in target_names]
     body_mesh = {
         "name": "body",
@@ -507,6 +508,7 @@ def main() -> None:
             *FAT_TARGET_KG,
             *MUSCLE_TARGET_KG,
             "waist_taper",
+            "hip_taper",
         ],
     }
 

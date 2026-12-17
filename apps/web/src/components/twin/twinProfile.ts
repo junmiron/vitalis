@@ -1,4 +1,4 @@
-export type TwinPreset = 'study' | 'studio';
+export type TwinPreset = 'study' | 'studio' | 'v2';
 export type TwinPresentation = 'masculine' | 'feminine';
 export type TwinHairStyle = 'short' | 'long';
 
@@ -12,6 +12,9 @@ export interface TwinProfile {
   heightCm: number | null;
   ageYears: number | null;
   hipCm: number | null;
+  /** Visual-fit overrides; never stored as health measurements. */
+  waistCm: number | null;
+  chestCm: number | null;
   hairStyle: TwinHairStyle;
   callouts: string[];
   autoRotate: boolean;
@@ -42,6 +45,8 @@ export const DEFAULT_PROFILE: TwinProfile = {
   heightCm: null,
   ageYears: null,
   hipCm: null,
+  waistCm: null,
+  chestCm: null,
   hairStyle: 'short',
   callouts: DEFAULT_CALLOUTS,
   autoRotate: false,
@@ -74,12 +79,14 @@ export function loadTwinProfile(): TwinProfile {
     return {
       ...DEFAULT_PROFILE,
       ...parsed,
-      preset: parsed.preset === 'studio' ? 'studio' : 'study',
+      preset: parsed.preset === 'studio' ? 'studio' : parsed.preset === 'v2' ? 'v2' : 'study',
       presentation,
       sex: storedSex !== null && storedSex !== presentation ? presentation : storedSex,
       heightCm: optionalNumber(parsed.heightCm, 80, 250),
       ageYears: optionalNumber(parsed.ageYears, 1, 120),
       hipCm: optionalNumber(parsed.hipCm, 40, 220),
+      waistCm: optionalNumber(parsed.waistCm, 40, 220),
+      chestCm: optionalNumber(parsed.chestCm, 40, 220),
       hairStyle: parsed.hairStyle === 'long' ? 'long' : 'short',
       callouts: Array.isArray(parsed.callouts) ? parsed.callouts : DEFAULT_CALLOUTS,
       autoRotate: Boolean(parsed.autoRotate),

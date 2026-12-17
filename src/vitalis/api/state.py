@@ -27,6 +27,7 @@ from vitalis.llm import (
     load_model_router,
 )
 from vitalis.references import ReferenceCatalog, load_reference_catalog
+from vitalis.twin import TwinEngineService
 
 from .config import Settings
 
@@ -52,12 +53,23 @@ def _apply_llm_overrides(router: ModelRouter, raw: dict[str, Any]) -> str | None
     top_k = raw.get("top_k")
     max_tokens = raw.get("max_tokens")
 
-    for role_name in ("chat", "synthesis"):
-        existing = router.roles.get(role_name) or RoleConfig(role=role_name, model="local-model")
+    for role_name in ("chat", "synthesis", "vision"):
+        existing = router.roles.get(role_name) or RoleConfig(
+            role=role_name,
+            model="medgemma-2-e4b-it",
+            temperature=0.0 if role_name == "vision" else 0.2,
+            supports_native_tools=(role_name == "chat"),
+            supports_vision=(role_name == "vision"),
+        )
+        next_temp = (
+            0.0
+            if role_name == "vision"
+            else (float(temp) if temp is not None else existing.temperature)
+        )
         router.roles[role_name] = replace(
             existing,
             model=model or existing.model,
-            temperature=float(temp) if temp is not None else existing.temperature,
+            temperature=next_temp,
             top_p=float(top_p) if top_p is not None else existing.top_p,
             top_k=int(top_k) if top_k is not None else existing.top_k,
             max_tokens=int(max_tokens) if max_tokens is not None else existing.max_tokens,
@@ -84,6 +96,7 @@ class AppState:
     research_preview_acknowledged_at: str | None = None
     research_preview_notice_version: str | None = None
     twin_shape_regression: TwinShapeRegression | None = None
+    twin_service: TwinEngineService | None = None
 
     def set_research_preview(
         self,
@@ -190,7 +203,7 @@ class AppState:
 
 
 def build_state(settings: Settings, *, gateway: LLMGateway | None = None) -> AppState:
-    catalog = load_catalog(settings.catalog_path)
+    catalog = load_catalog(settings.catalog_path, loinc_seed_path=settings.loinc_seed_path)
     explicit = settings.model_fields_set
     study_path = (
         settings.twin_calibration_study_path
@@ -221,7 +234,12 @@ def build_state(settings: Settings, *, gateway: LLMGateway | None = None) -> App
     store.sync_catalog(catalog)
     router = load_model_router(settings.models_config)
 
-    effective_base_url = settings.lms_base_url
+    if "lms_base_url" in settings.model_fields_set:
+        effective_base_url = settings.lms_base_url
+        router.base_url = effective_base_url
+    else:
+        effective_base_url = router.base_url or settings.lms_base_url
+
     cfg_path = _llm_settings_path(settings)
     if cfg_path.is_file():
         try:
@@ -255,12 +273,20 @@ def build_state(settings: Settings, *, gateway: LLMGateway | None = None) -> App
         except GatewayError:
             gateway = None
 
+    twin_service = TwinEngineService(
+        store,
+        cache_dir=settings.data_dir / "twin-cache",
+        assets_dir=settings.twin_assets_dir,
+        anny_cache_dir=settings.anny_cache_dir,
+    )
+
     return AppState(
         settings=settings,
         catalog=catalog,
         twin_calibration=twin_calibration,
         twin_calibrations=twin_calibrations,
         twin_shape_regression=twin_shape_regression,
+        twin_service=twin_service,
         ref_catalog=ref_catalog,
         store=store,
         router=router,

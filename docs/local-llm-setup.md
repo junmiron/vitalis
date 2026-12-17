@@ -7,7 +7,8 @@ If you want ChatGPT-style conversational exploration backed by read-only databas
 ## Quick Setup (LM Studio, Ollama, or llama.cpp)
 
 1. Start your local runtime server on loopback:
-   - **LM Studio**: Load an instruction-tuned tool-calling model and enable the local server on `http://127.0.0.1:1234/v1`.
+   - **LiteRT-LM (default)**: Run `litert-lm serve` with `medgemma-2-e4b-it` (or your `.litertlm` bundle) on `http://127.0.0.1:9379/v1` (supports text chat, structured JSON, and optional vision lab extraction).
+   - **LM Studio**: Load an instruction-tuned tool-calling model, set `VITALIS_LMS_BASE_URL=http://127.0.0.1:1234/v1`, and enable the local server.
    - **Ollama**: Set `VITALIS_LMS_BASE_URL=http://127.0.0.1:11434/v1` in your `.env`.
    - **llama.cpp or another OpenAI-compatible runtime**: Bind it to loopback on any port, for example `http://127.0.0.1:8080/v1`.
 2. Copy `.env.example` to `.env` and keep `VITALIS_LMS_BASE_URL` pointed at loopback (non-loopback hosts are rejected by `Settings` and `ensure_loopback_url`).
