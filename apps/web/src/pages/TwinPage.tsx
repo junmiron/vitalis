@@ -103,7 +103,7 @@ function hairUrlFor(
   presentation: TwinPresentation,
   style: TwinHairStyle,
 ): string | undefined {
-  if (preset !== 'studio') return undefined;
+  if (preset !== 'studio' && preset !== 'v2') return undefined;
   if (style === 'long') {
     return presentation === 'feminine' ? hairLongFeminineUrl : hairLongMasculineUrl;
   }
@@ -336,9 +336,13 @@ export function TwinPage() {
           {effectivePreset === 'v2' ? (
             <TwinDeltaScene
               baseMeshUrl={api.twinBaseMeshUrl(presentation)}
+              studioAssetUrl={assetUrlFor('studio', presentation)}
+              hairUrl={hairUrlFor(effectivePreset, presentation, profile.hairStyle)}
               points={v2Points}
               cursor={v2Cursor}
               skinColor={profile.skin}
+              hairColor={profile.hair}
+              eyeColor={profile.eyes}
               autoRotate={profile.autoRotate}
               showHeatmap={showHeatmap}
               cameraPreset={cameraPreset}
@@ -485,7 +489,7 @@ export function TwinPage() {
             </div>
           </div>
 
-          {profile.preset === 'studio' && (
+          {(effectivePreset === 'studio' || effectivePreset === 'v2') && (
             <div>
               <p className="text-xs uppercase tracking-wide text-slate-400">{t('twinHairStyle')}</p>
               <div className="mt-2 flex gap-2">

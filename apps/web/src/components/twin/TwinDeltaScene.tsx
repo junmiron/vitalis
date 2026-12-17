@@ -4,6 +4,15 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { api, type TwinDeltaPointOut } from '../../api/client';
 import { prefersReducedMotion } from '../../charts/theme';
+import {
+  applyGarmentBinding,
+  applyHeadTransform,
+  bindGarmentToBody,
+  computeHeadMetrics,
+  disposeObject3D,
+  type GarmentBinding,
+  type HeadMetrics,
+} from './twinAttachments';
 
 export type TwinCameraPreset = 'front' | 'threeq' | 'side' | 'back';
 
@@ -16,14 +25,24 @@ const CAM_PRESETS: Record<TwinCameraPreset, { pos: [number, number, number]; tar
 
 interface TwinDeltaSceneProps {
   baseMeshUrl: string;
+  studioAssetUrl: string;
+  hairUrl?: string;
   points: TwinDeltaPointOut[];
   cursor: number;
   skinColor: string;
+  hairColor: string;
+  eyeColor: string;
   autoRotate: boolean;
   showHeatmap: boolean;
   cameraPreset: TwinCameraPreset;
   ariaLabel: string;
   fallbackLabel: string;
+}
+
+interface GarmentAttachment {
+  mesh: THREE.Mesh;
+  rawBasePos: Float32Array;
+  binding: GarmentBinding | null;
 }
 
 interface DeltaEntry {
@@ -39,11 +58,25 @@ interface DeltaSceneHandle {
   mesh: THREE.Mesh | null;
   basePos: Float32Array | null;
   baseNorm: Float32Array | null;
+  baseIndex: Uint32Array | null;
+  bodyHead: HeadMetrics | null;
+  studioYShift: number | null;
+  studioHead: HeadMetrics | null;
+  garments: GarmentAttachment[];
+  eyesGroup: THREE.Group | null;
+  eyesInner: THREE.Group | null;
+  hairGroup: THREE.Group | null;
+  hairInner: THREE.Group | null;
   day0Pos: Float32Array | null;
   day0Key: string | null;
   colorAttr: THREE.BufferAttribute | null;
   deltas: Map<string, DeltaEntry>;
 }
+
+type FrameProps = Pick<
+  TwinDeltaSceneProps,
+  'points' | 'cursor' | 'skinColor' | 'hairColor' | 'eyeColor' | 'autoRotate' | 'showHeatmap'
+>;
 
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
@@ -51,9 +84,13 @@ function lerp(a: number, b: number, t: number): number {
 
 export function TwinDeltaScene({
   baseMeshUrl,
+  studioAssetUrl,
+  hairUrl,
   points,
   cursor,
   skinColor,
+  hairColor,
+  eyeColor,
   autoRotate,
   showHeatmap,
   cameraPreset,
@@ -63,10 +100,27 @@ export function TwinDeltaScene({
   const hostRef = useRef<HTMLDivElement>(null);
   const handleRef = useRef<DeltaSceneHandle | null>(null);
   const generationRef = useRef(0);
-  const propsRef = useRef({ points, cursor, skinColor, autoRotate, showHeatmap });
+  const hairGenRef = useRef(0);
+  const propsRef = useRef<FrameProps>({
+    points,
+    cursor,
+    skinColor,
+    hairColor,
+    eyeColor,
+    autoRotate,
+    showHeatmap,
+  });
   const [unavailable, setUnavailable] = useState(false);
 
-  propsRef.current = { points, cursor, skinColor, autoRotate, showHeatmap };
+  propsRef.current = {
+    points,
+    cursor,
+    skinColor,
+    hairColor,
+    eyeColor,
+    autoRotate,
+    showHeatmap,
+  };
 
   useEffect(() => {
     const generation = ++generationRef.current;
@@ -112,6 +166,15 @@ export function TwinDeltaScene({
       mesh: null,
       basePos: null,
       baseNorm: null,
+      baseIndex: null,
+      bodyHead: null,
+      studioYShift: null,
+      studioHead: null,
+      garments: [],
+      eyesGroup: null,
+      eyesInner: null,
+      hairGroup: null,
+      hairInner: null,
       day0Pos: null,
       day0Key: null,
       colorAttr: null,
@@ -119,15 +182,20 @@ export function TwinDeltaScene({
     };
     handleRef.current = handle;
 
-    new GLTFLoader().load(
+    const loader = new GLTFLoader();
+    loader.load(
       baseMeshUrl,
       (gltf) => {
-        if (generation !== generationRef.current) return;
+        if (generation !== generationRef.current) {
+          disposeObject3D(gltf.scene);
+          return;
+        }
         let primary: THREE.Mesh | null = null;
         gltf.scene.traverse((obj) => {
           if (obj instanceof THREE.Mesh && !primary) primary = obj;
         });
         if (!primary) {
+          disposeObject3D(gltf.scene);
           setUnavailable(true);
           return;
         }
@@ -138,16 +206,97 @@ export function TwinDeltaScene({
         handle.mesh = mesh;
         handle.basePos = new Float32Array(posAttr.array);
         handle.baseNorm = new Float32Array(normAttr.array);
+        if (mesh.geometry.index) {
+          handle.baseIndex = new Uint32Array(mesh.geometry.index.array);
+        } else {
+          const seq = new Uint32Array(posAttr.count);
+          for (let i = 0; i < posAttr.count; i++) seq[i] = i;
+          handle.baseIndex = seq;
+        }
+        handle.bodyHead = computeHeadMetrics(handle.basePos);
         const colors = new Float32Array(posAttr.count * 3).fill(1);
         handle.colorAttr = new THREE.BufferAttribute(colors, 3);
         mesh.geometry.setAttribute('color', handle.colorAttr);
         scene.add(gltf.scene);
-        applyDeltaFrame(handle, propsRef.current);
+        syncAttachments(handle, propsRef.current);
       },
       undefined,
       () => {
         if (generation !== generationRef.current) return;
         setUnavailable(true);
+      },
+    );
+
+    loader.load(
+      studioAssetUrl,
+      (gltf) => {
+        if (generation !== generationRef.current) {
+          disposeObject3D(gltf.scene);
+          return;
+        }
+        const collected: THREE.Mesh[] = [];
+        gltf.scene.traverse((obj) => {
+          if (obj instanceof THREE.Mesh) collected.push(obj);
+        });
+        let bodyMesh: THREE.Mesh | null = null;
+        const eyeMeshes: THREE.Mesh[] = [];
+        const garmentMeshes: THREE.Mesh[] = [];
+        for (const m of collected) {
+          const mats = Array.isArray(m.material) ? m.material : [m.material];
+          const matNames = mats.map((mat) => mat.name);
+          if (m.name === 'Human' || m.name === 'body' || matNames.includes('skin')) {
+            bodyMesh = m;
+          } else if (m.name.startsWith('eye_')) {
+            eyeMeshes.push(m);
+          } else {
+            garmentMeshes.push(m);
+          }
+        }
+
+        if (bodyMesh) {
+          const posArr = bodyMesh.geometry.attributes.position.array;
+          let minY = Infinity;
+          for (let i = 1; i < posArr.length; i += 3) {
+            if (posArr[i] < minY) minY = posArr[i];
+          }
+          if (!Number.isFinite(minY)) minY = 0;
+          const shifted = new Float32Array(posArr.length);
+          for (let i = 0; i < posArr.length; i += 3) {
+            shifted[i] = posArr[i];
+            shifted[i + 1] = posArr[i + 1] - minY;
+            shifted[i + 2] = posArr[i + 2];
+          }
+          handle.studioYShift = minY;
+          handle.studioHead = computeHeadMetrics(shifted);
+          disposeObject3D(bodyMesh);
+        }
+
+        if (eyeMeshes.length > 0) {
+          const eyesGroup = new THREE.Group();
+          const eyesInner = new THREE.Group();
+          for (const em of eyeMeshes) {
+            eyesInner.add(em);
+          }
+          eyesGroup.add(eyesInner);
+          scene.add(eyesGroup);
+          handle.eyesGroup = eyesGroup;
+          handle.eyesInner = eyesInner;
+        }
+
+        for (const gm of garmentMeshes) {
+          const rawBasePos = new Float32Array(gm.geometry.attributes.position.array);
+          gm.geometry.morphAttributes = {};
+          gm.morphTargetInfluences = undefined;
+          gm.morphTargetDictionary = undefined;
+          scene.add(gm);
+          handle.garments.push({ mesh: gm, rawBasePos, binding: null });
+        }
+
+        syncAttachments(handle, propsRef.current);
+      },
+      undefined,
+      (err: unknown) => {
+        console.error('Digital Twin accessories failed to load', err);
       },
     );
 
@@ -176,22 +325,64 @@ export function TwinDeltaScene({
       observer.disconnect();
       renderer.setAnimationLoop(null);
       controls.dispose();
-      scene.traverse((object) => {
-        if (!(object instanceof THREE.Mesh)) return;
-        object.geometry.dispose();
-        const materials = Array.isArray(object.material) ? object.material : [object.material];
-        for (const material of materials) {
-          for (const value of Object.values(material)) {
-            if (value instanceof THREE.Texture) value.dispose();
-          }
-          material.dispose();
-        }
-      });
+      disposeObject3D(scene);
       renderer.dispose();
       renderer.domElement.remove();
       handleRef.current = null;
     };
-  }, [baseMeshUrl]);
+  }, [baseMeshUrl, studioAssetUrl]);
+
+  useEffect(() => {
+    const handle = handleRef.current;
+    const clearHair = () => {
+      if (!handle || !handle.hairGroup) return;
+      handle.scene.remove(handle.hairGroup);
+      disposeObject3D(handle.hairGroup);
+      handle.hairGroup = null;
+      handle.hairInner = null;
+    };
+    clearHair();
+    if (!hairUrl || !handle) return;
+
+    const hairGen = ++hairGenRef.current;
+    new GLTFLoader().load(
+      hairUrl,
+      (gltf) => {
+        if (hairGen !== hairGenRef.current || handleRef.current !== handle) {
+          disposeObject3D(gltf.scene);
+          return;
+        }
+        gltf.scene.traverse((obj) => {
+          if (!(obj instanceof THREE.Mesh)) return;
+          obj.geometry.morphAttributes = {};
+          obj.morphTargetInfluences = undefined;
+          obj.morphTargetDictionary = undefined;
+        });
+        const hairInner = new THREE.Group();
+        hairInner.add(gltf.scene);
+        const hairGroup = new THREE.Group();
+        hairGroup.add(hairInner);
+        handle.scene.add(hairGroup);
+        handle.hairGroup = hairGroup;
+        handle.hairInner = hairInner;
+        syncAttachments(handle, propsRef.current);
+      },
+      undefined,
+      (err: unknown) => {
+        console.error('Digital Twin hair failed to load', err);
+      },
+    );
+
+    return () => {
+      hairGenRef.current += 1;
+      if (handleRef.current === handle && handle.hairGroup) {
+        handle.scene.remove(handle.hairGroup);
+        disposeObject3D(handle.hairGroup);
+        handle.hairGroup = null;
+        handle.hairInner = null;
+      }
+    };
+  }, [hairUrl, baseMeshUrl, studioAssetUrl]);
 
   // Fetch & cache quantized Int16 deltas for active timeline points
   useEffect(() => {
@@ -202,7 +393,7 @@ export function TwinDeltaScene({
 
     const missing = points.filter((p) => !handle.deltas.has(p.delta_key));
     if (missing.length === 0) {
-      applyDeltaFrame(handle, { points, cursor, skinColor, autoRotate, showHeatmap });
+      applyDeltaFrame(handle, propsRef.current);
       return () => ctrl.abort();
     }
 
@@ -227,12 +418,22 @@ export function TwinDeltaScene({
       cancelled = true;
       ctrl.abort();
     };
-  }, [points, baseMeshUrl]);
+  }, [points, baseMeshUrl, studioAssetUrl]);
 
   useEffect(() => {
     const handle = handleRef.current;
-    if (handle) applyDeltaFrame(handle, { points, cursor, skinColor, autoRotate, showHeatmap });
-  }, [points, cursor, skinColor, autoRotate, showHeatmap]);
+    if (handle) {
+      applyDeltaFrame(handle, {
+        points,
+        cursor,
+        skinColor,
+        hairColor,
+        eyeColor,
+        autoRotate,
+        showHeatmap,
+      });
+    }
+  }, [points, cursor, skinColor, hairColor, eyeColor, autoRotate, showHeatmap]);
 
   useEffect(() => {
     const handle = handleRef.current;
@@ -269,72 +470,58 @@ export function TwinDeltaScene({
   );
 }
 
-function applyDeltaFrame(
-  handle: DeltaSceneHandle,
-  {
-    points,
-    cursor,
-    skinColor,
-    showHeatmap,
-  }: Pick<TwinDeltaSceneProps, 'points' | 'cursor' | 'skinColor' | 'autoRotate' | 'showHeatmap'>,
-): void {
-  const { mesh, basePos, baseNorm, colorAttr, deltas } = handle;
-  if (!mesh || !basePos || !baseNorm || !colorAttr || points.length === 0) return;
-
-  const clamped = Math.max(0, Math.min(points.length - 1, cursor));
-  const i0 = Math.floor(clamped);
-  const i1 = Math.min(points.length - 1, i0 + 1);
-  const a = clamped - i0;
-
-  const d0 = deltas.get(points[i0].delta_key);
-  const d1 = deltas.get(points[i1].delta_key);
-  const dFirst = deltas.get(points[0].delta_key);
-  if (!d0 || !d1) return;
-
-  if (dFirst && handle.day0Key !== points[0].delta_key) {
-    const firstPos = new Float32Array(basePos.length);
-    for (let k = 0; k < basePos.length; k++) {
-      firstPos[k] = basePos[k] + dFirst.data[k] * dFirst.scale;
-    }
-    handle.day0Pos = firstPos;
-    handle.day0Key = points[0].delta_key;
+function syncAttachments(handle: DeltaSceneHandle, props: FrameProps): void {
+  if (handle.studioYShift !== null) {
+    if (handle.eyesInner) handle.eyesInner.position.y = -handle.studioYShift;
+    if (handle.hairInner) handle.hairInner.position.y = -handle.studioYShift;
   }
-
-  const posAttr = mesh.geometry.attributes.position;
-  const arr = posAttr.array as Float32Array;
-  const s0 = d0.scale * (1 - a);
-  const s1 = d1.scale * a;
-  for (let k = 0; k < arr.length; k++) {
-    arr[k] = basePos[k] + d0.data[k] * s0 + d1.data[k] * s1;
-  }
-  posAttr.needsUpdate = true;
-  mesh.geometry.computeVertexNormals();
-
-  if (showHeatmap && handle.day0Pos) {
-    const cArr = colorAttr.array as Float32Array;
-    const day0 = handle.day0Pos;
-    const nVerts = posAttr.count;
-    for (let v = 0; v < nVerts; v++) {
-      const idx = v * 3;
-      const dx = arr[idx] - day0[idx];
-      const dy = arr[idx + 1] - day0[idx + 1];
-      const dz = arr[idx + 2] - day0[idx + 2];
-      const signedDisp = dx * baseNorm[idx] + dy * baseNorm[idx + 1] + dz * baseNorm[idx + 2];
-      const u = Math.max(-1, Math.min(1, signedDisp / 0.05));
-      if (u < 0) {
-        const w = -u;
-        cArr[idx] = lerp(0.85, 0.06, w);
-        cArr[idx + 1] = lerp(0.78, 0.65, w);
-        cArr[idx + 2] = lerp(0.74, 0.92, w);
-      } else {
-        const w = u;
-        cArr[idx] = lerp(0.85, 0.96, w);
-        cArr[idx + 1] = lerp(0.78, 0.62, w);
-        cArr[idx + 2] = lerp(0.74, 0.04, w);
+  if (
+    handle.basePos &&
+    handle.baseIndex &&
+    handle.bodyHead &&
+    handle.studioHead &&
+    handle.studioYShift !== null
+  ) {
+    const scaleFactor = handle.bodyHead.height / handle.studioHead.height;
+    const crossModel = Math.abs(scaleFactor - 1) > 1e-3;
+    for (const garment of handle.garments) {
+      if (garment.binding === null) {
+        garment.binding = bindGarmentToBody(
+          handle.basePos,
+          handle.baseIndex,
+          garment.rawBasePos,
+          handle.studioYShift,
+          scaleFactor,
+          crossModel ? 0.002 : undefined,
+        );
       }
     }
-    colorAttr.needsUpdate = true;
   }
+  applyDeltaFrame(handle, props);
+}
+
+function applyMaterialColor(root: THREE.Object3D | null, materialName: string, color: string): void {
+  if (!root) return;
+  root.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (const mat of mats) {
+      if (mat instanceof THREE.MeshStandardMaterial && mat.name === materialName) {
+        mat.color.set(color);
+      }
+    }
+  });
+}
+
+function applyDeltaFrame(
+  handle: DeltaSceneHandle,
+  { points, cursor, skinColor, hairColor, eyeColor, showHeatmap }: FrameProps,
+): void {
+  applyMaterialColor(handle.eyesGroup, 'eyes', eyeColor);
+  applyMaterialColor(handle.hairGroup, 'hair', hairColor);
+
+  const { mesh, basePos, baseNorm, colorAttr, deltas } = handle;
+  if (!mesh || !basePos || !baseNorm || !colorAttr) return;
 
   const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
   for (const mat of mats) {
@@ -344,5 +531,79 @@ function applyDeltaFrame(
       mat.needsUpdate = true;
     }
     mat.color.set(showHeatmap ? '#ffffff' : skinColor);
+  }
+
+  let activeBodyPos: Float32Array = basePos;
+  if (points.length > 0) {
+    const clamped = Math.max(0, Math.min(points.length - 1, cursor));
+    const i0 = Math.floor(clamped);
+    const i1 = Math.min(points.length - 1, i0 + 1);
+    const a = clamped - i0;
+
+    const d0 = deltas.get(points[i0].delta_key);
+    const d1 = deltas.get(points[i1].delta_key);
+    const dFirst = deltas.get(points[0].delta_key);
+
+    if (d0 && d1) {
+      if (dFirst && handle.day0Key !== points[0].delta_key) {
+        const firstPos = new Float32Array(basePos.length);
+        for (let k = 0; k < basePos.length; k++) {
+          firstPos[k] = basePos[k] + dFirst.data[k] * dFirst.scale;
+        }
+        handle.day0Pos = firstPos;
+        handle.day0Key = points[0].delta_key;
+      }
+
+      const posAttr = mesh.geometry.attributes.position;
+      const arr = posAttr.array as Float32Array;
+      const s0 = d0.scale * (1 - a);
+      const s1 = d1.scale * a;
+      for (let k = 0; k < arr.length; k++) {
+        arr[k] = basePos[k] + d0.data[k] * s0 + d1.data[k] * s1;
+      }
+      posAttr.needsUpdate = true;
+      mesh.geometry.computeVertexNormals();
+      activeBodyPos = arr;
+
+      if (showHeatmap && handle.day0Pos) {
+        const cArr = colorAttr.array as Float32Array;
+        const day0 = handle.day0Pos;
+        const nVerts = posAttr.count;
+        for (let v = 0; v < nVerts; v++) {
+          const idx = v * 3;
+          const dx = arr[idx] - day0[idx];
+          const dy = arr[idx + 1] - day0[idx + 1];
+          const dz = arr[idx + 2] - day0[idx + 2];
+          const signedDisp = dx * baseNorm[idx] + dy * baseNorm[idx + 1] + dz * baseNorm[idx + 2];
+          const u = Math.max(-1, Math.min(1, signedDisp / 0.05));
+          if (u < 0) {
+            const w = -u;
+            cArr[idx] = lerp(0.85, 0.06, w);
+            cArr[idx + 1] = lerp(0.78, 0.65, w);
+            cArr[idx + 2] = lerp(0.74, 0.92, w);
+          } else {
+            const w = u;
+            cArr[idx] = lerp(0.85, 0.96, w);
+            cArr[idx + 1] = lerp(0.78, 0.62, w);
+            cArr[idx + 2] = lerp(0.74, 0.04, w);
+          }
+        }
+        colorAttr.needsUpdate = true;
+      }
+    }
+  }
+
+  for (const garment of handle.garments) {
+    if (garment.binding) {
+      applyGarmentBinding(activeBodyPos, garment.binding, garment.mesh.geometry);
+    }
+  }
+  if (handle.bodyHead && handle.studioHead) {
+    if (handle.eyesGroup) {
+      applyHeadTransform(activeBodyPos, handle.bodyHead, handle.studioHead, handle.eyesGroup);
+    }
+    if (handle.hairGroup) {
+      applyHeadTransform(activeBodyPos, handle.bodyHead, handle.studioHead, handle.hairGroup);
+    }
   }
 }
