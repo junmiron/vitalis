@@ -40,6 +40,7 @@ interface DeltaSceneHandle {
   basePos: Float32Array | null;
   baseNorm: Float32Array | null;
   day0Pos: Float32Array | null;
+  day0Key: string | null;
   colorAttr: THREE.BufferAttribute | null;
   deltas: Map<string, DeltaEntry>;
 }
@@ -112,6 +113,7 @@ export function TwinDeltaScene({
       basePos: null,
       baseNorm: null,
       day0Pos: null,
+      day0Key: null,
       colorAttr: null,
       deltas: new Map(),
     };
@@ -289,12 +291,13 @@ function applyDeltaFrame(
   const dFirst = deltas.get(points[0].delta_key);
   if (!d0 || !d1) return;
 
-  if (!handle.day0Pos && dFirst) {
+  if (dFirst && handle.day0Key !== points[0].delta_key) {
     const firstPos = new Float32Array(basePos.length);
     for (let k = 0; k < basePos.length; k++) {
       firstPos[k] = basePos[k] + dFirst.data[k] * dFirst.scale;
     }
     handle.day0Pos = firstPos;
+    handle.day0Key = points[0].delta_key;
   }
 
   const posAttr = mesh.geometry.attributes.position;

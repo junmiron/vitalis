@@ -45,6 +45,7 @@ BINARY_EXTENSIONS = frozenset(
         ".woff",
         ".woff2",
         ".parquet",
+        ".bin",
         ".pyc",
     }
 )

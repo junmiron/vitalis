@@ -160,31 +160,22 @@ export const demoApi: NativeApi = {
     staged<BodyModelResponse>(
       `/v1/analytics/body-model?preset=${preset}&presentation=${presentation}&window_days=${windowDays}&max_points=${maxPoints}`,
     ),
-  twinsTimeline: async (
+  twinsTimeline: (
     presentation: 'masculine' | 'feminine' = 'masculine',
-  ): Promise<TwinTimelineResponse> => ({
-    engine: 'demo-static',
-    model_version: 'static-demo',
-    solver_version: 'twin-v2.0',
-    presentation,
-    vertex_count: 0,
-    triangle_count: 0,
-    etag: 'demo-static',
-    points: [],
-  }),
-  twinsSolve: async (body: TwinSolveRequest): Promise<TwinTimelineResponse> => ({
-    engine: 'demo-static',
-    model_version: 'static-demo',
-    solver_version: 'twin-v2.0',
-    presentation: body.presentation ?? 'masculine',
-    vertex_count: 0,
-    triangle_count: 0,
-    etag: 'demo-static',
-    points: [],
-  }),
+    _windowDays = 3650,
+    _maxPoints = 200,
+    shape: TwinShapeQuery & { use_filtered?: boolean; engine?: 'auto' | 'anny' | 'studio_morph' } = {},
+  ) =>
+    staged<TwinTimelineResponse>(
+      `/v1/twins/timeline?presentation=${presentation}&use_filtered=${shape.use_filtered ?? true}`,
+    ),
+  twinsSolve: (body: TwinSolveRequest) =>
+    staged<TwinTimelineResponse>(
+      `/v1/twins/timeline?presentation=${body.presentation ?? 'masculine'}&use_filtered=${body.use_filtered ?? true}`,
+    ),
   twinBaseMeshUrl: (presentation: 'masculine' | 'feminine' = 'masculine') =>
-    `/v1/twins/base-mesh?presentation=${presentation}`,
-  twinDeltaUrl: (deltaKey: string) => `/v1/twins/deltas/${deltaKey}`,
+    url(`twins/base-${presentation}.glb`),
+  twinDeltaUrl: (deltaKey: string) => url(`twins/deltas/${encodeURIComponent(deltaKey)}.bin`),
   async referenceFor(topicId: string, lang: 'en' | 'es') {
     const res = await optional<{
       topic_id: string;
