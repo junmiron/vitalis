@@ -24,6 +24,7 @@ EXCLUDED_DIRS = frozenset(
         "node_modules",
         "dist",
         "dist-demo",
+        "build",
         "var",
         "__pycache__",
         ".pytest_cache",

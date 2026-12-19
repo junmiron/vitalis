@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import numpy as np
+
 from vitalis.twin.deltas import decode_int16_delta, read_glb_mesh
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -69,3 +71,15 @@ def test_demo_twin_v2_fixtures_exist_and_decode() -> None:
                 raw = (DEMO / "twins" / "deltas" / f"{pt['delta_key']}.bin").read_bytes()
                 decoded = decode_int16_delta(raw, pt["delta_scale"], timeline["vertex_count"])
                 assert decoded.shape == (timeline["vertex_count"], 3)
+            d_first = decode_int16_delta(
+                (DEMO / "twins" / "deltas" / f"{points[0]['delta_key']}.bin").read_bytes(),
+                points[0]["delta_scale"],
+                timeline["vertex_count"],
+            )
+            d_last = decode_int16_delta(
+                (DEMO / "twins" / "deltas" / f"{points[-1]['delta_key']}.bin").read_bytes(),
+                points[-1]["delta_scale"],
+                timeline["vertex_count"],
+            )
+            max_disp = float(np.linalg.norm(d_last - d_first, axis=1).max())
+            assert max_disp > 0.025, (key, max_disp)

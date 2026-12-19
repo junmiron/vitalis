@@ -85,23 +85,25 @@ def load_synthetic_demo(
             },
         )
 
-    key = request.headers.get("Idempotency-Key") or "default"
+    explicit_key = request.headers.get("Idempotency-Key")
+    key = explicit_key or "default"
     request_hash = hashlib.sha256(
         json.dumps({"key": key, **body.model_dump()}, sort_keys=True).encode()
     ).hexdigest()
     operation_id = uuid.uuid4().hex
     if body.reset:
-        prior = state.store.get_demo_idempotency(key)
-        if prior is not None:
-            if prior["request_hash"] != request_hash:
-                raise HTTPException(
-                    422,
-                    detail={
-                        "code": "idempotency_key_reused",
-                        "message": "key used for another request",
-                    },
-                )
-            return json.loads(prior["response_json"])
+        if explicit_key:
+            prior = state.store.get_demo_idempotency(explicit_key)
+            if prior is not None:
+                if prior["request_hash"] != request_hash:
+                    raise HTTPException(
+                        422,
+                        detail={
+                            "code": "idempotency_key_reused",
+                            "message": "key used for another request",
+                        },
+                    )
+                return json.loads(prior["response_json"])
         if not state.operation_lock.acquire(blocking=False):
             raise HTTPException(
                 409,
@@ -115,8 +117,8 @@ def load_synthetic_demo(
 
     try:
         result = _load_demo_pack(state, body.reset)
-        if body.reset:
-            state.store.save_demo_idempotency(key, request_hash, result, operation_id)
+        if body.reset and explicit_key:
+            state.store.save_demo_idempotency(explicit_key, request_hash, result, operation_id)
         return result
     finally:
         state.operation_lock.release()

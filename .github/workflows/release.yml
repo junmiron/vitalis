@@ -1,0 +1,91 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend and dev dependencies
+        run: python -m pip install --upgrade pip && pip install -e ".[pdf,llm,dev]"
+      - name: Ruff lint
+        run: ruff check .
+      - name: Ruff format check
+        run: ruff format --check .
+      - name: Security and public-repo hygiene review
+        run: python scripts/security_review.py
+      - name: Verify generated OpenAPI TypeScript schema
+        run: python scripts/gen_api_types.py --check
+      - name: Run pytest suite
+        run: pytest -q
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Frontend typecheck and build
+        working-directory: apps/web
+        run: npm ci && npm run typecheck && npm run build
+
+  windows-installer:
+    needs: verify
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Install Python runtime and packaging dependencies
+        run: python -m pip install --upgrade pip && pip install -e ".[pdf,llm]" pyinstaller pillow
+      - name: Verify Inno Setup 6 is available
+        shell: pwsh
+        run: |
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue) -and
+              -not (Test-Path 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe') -and
+              -not (Test-Path 'C:\Program Files\Inno Setup 6\ISCC.exe') -and
+              -not (Test-Path "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --no-progress -y
+          }
+      - name: Build web frontend
+        working-directory: apps/web
+        run: npm ci && npm run build
+      - name: Build and smoke-test Windows installer
+        run: python scripts/build_windows_installer.py --skip-web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: |
+            dist/installer/Vitalis-Setup-*.exe
+            dist/installer/Vitalis-Setup-*.exe.sha256
+          if-no-files-found: error
+
+  publish-release:
+    needs: windows-installer
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-installer
+          path: artifacts
+      - uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            artifacts/Vitalis-Setup-*.exe
+            artifacts/Vitalis-Setup-*.exe.sha256

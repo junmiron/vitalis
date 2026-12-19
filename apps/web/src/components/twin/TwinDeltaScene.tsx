@@ -24,6 +24,11 @@ const CAM_PRESETS: Record<TwinCameraPreset, { pos: [number, number, number]; tar
   back: { pos: [0, 0.95, -3.25], target: [0, 0.88, 0] },
 };
 
+const HEATMAP_NEUTRAL = new THREE.Color('#b8afa8');
+const HEATMAP_LOSS = new THREE.Color('#0284c7');
+const HEATMAP_GAIN = new THREE.Color('#f97316');
+const HEATMAP_RANGE_M = 0.015;
+
 interface TwinDeltaSceneProps {
   baseMeshUrl: string;
   studioAssetUrl: string;
@@ -35,15 +40,23 @@ interface TwinDeltaSceneProps {
   eyeColor: string;
   autoRotate: boolean;
   showHeatmap: boolean;
+  heatmapBaselineHint?: string;
   cameraPreset: TwinCameraPreset;
   ariaLabel: string;
   fallbackLabel: string;
+}
+
+interface GarmentMaterialState {
+  opacity: number;
+  transparent: boolean;
+  depthWrite: boolean;
 }
 
 interface GarmentAttachment {
   mesh: THREE.Mesh;
   rawBasePos: Float32Array;
   binding: GarmentBinding | null;
+  materialDefaults: Map<THREE.MeshStandardMaterial, GarmentMaterialState>;
 }
 
 interface DeltaEntry {
@@ -95,6 +108,7 @@ export function TwinDeltaScene({
   eyeColor,
   autoRotate,
   showHeatmap,
+  heatmapBaselineHint,
   cameraPreset,
   ariaLabel,
   fallbackLabel,
@@ -217,7 +231,12 @@ export function TwinDeltaScene({
           handle.baseIndex = seq;
         }
         handle.bodyHead = computeHeadMetrics(handle.basePos);
-        const colors = new Float32Array(posAttr.count * 3).fill(1);
+        const colors = new Float32Array(posAttr.count * 3);
+        for (let i = 0; i < posAttr.count; i++) {
+          colors[i * 3] = HEATMAP_NEUTRAL.r;
+          colors[i * 3 + 1] = HEATMAP_NEUTRAL.g;
+          colors[i * 3 + 2] = HEATMAP_NEUTRAL.b;
+        }
         handle.colorAttr = new THREE.BufferAttribute(colors, 3);
         mesh.geometry.setAttribute('color', handle.colorAttr);
         scene.add(gltf.scene);
@@ -291,8 +310,19 @@ export function TwinDeltaScene({
           gm.geometry.morphAttributes = {};
           gm.morphTargetInfluences = undefined;
           gm.morphTargetDictionary = undefined;
+          const mats = Array.isArray(gm.material) ? gm.material : [gm.material];
+          const materialDefaults = new Map<THREE.MeshStandardMaterial, GarmentMaterialState>();
+          for (const mat of mats) {
+            if (mat instanceof THREE.MeshStandardMaterial) {
+              materialDefaults.set(mat, {
+                opacity: mat.opacity,
+                transparent: mat.transparent,
+                depthWrite: mat.depthWrite,
+              });
+            }
+          }
           scene.add(gm);
-          handle.garments.push({ mesh: gm, rawBasePos, binding: null });
+          handle.garments.push({ mesh: gm, rawBasePos, binding: null, materialDefaults });
         }
 
         syncAttachments(handle, propsRef.current);
@@ -480,13 +510,16 @@ export function TwinDeltaScene({
       className="relative h-[min(70vh,620px)] w-full overflow-hidden rounded-xl border border-white/[0.08] bg-[#080c18]"
     >
       {showHeatmap ? (
-        <div className="pointer-events-none absolute left-2 top-2 z-10 flex items-center gap-2 rounded-md border border-white/10 bg-slate-950/80 px-2.5 py-1 text-[11px] text-slate-300">
-          <span>-2 cm</span>
+        <div className="pointer-events-none absolute left-2 top-2 z-10 flex flex-wrap items-center gap-2 rounded-md border border-white/10 bg-slate-950/80 px-2.5 py-1 text-[11px] text-slate-300">
+          <span>-1.5 cm</span>
           <span
             className="h-2 w-20 rounded-full"
-            style={{ background: 'linear-gradient(90deg, #0ea5e9 0%, #d8c8bc 50%, #f59e0b 100%)' }}
+            style={{ background: 'linear-gradient(90deg, #0284c7 0%, #b8afa8 50%, #f97316 100%)' }}
           />
-          <span>+2 cm</span>
+          <span>+1.5 cm</span>
+          {heatmapBaselineHint && cursor < 0.05 && points.length > 1 ? (
+            <span className="border-l border-white/15 pl-2 text-sky-200">{heatmapBaselineHint}</span>
+          ) : null}
         </div>
       ) : null}
       {unavailable ? (
@@ -621,6 +654,24 @@ function applyDeltaFrame(
     mat.color.set(showHeatmap ? '#ffffff' : skinColor);
   }
 
+  for (const garment of handle.garments) {
+    for (const [mat, defaults] of garment.materialDefaults) {
+      const nextTransparent = showHeatmap ? true : defaults.transparent;
+      const nextOpacity = showHeatmap ? Math.min(defaults.opacity, 0.3) : defaults.opacity;
+      const nextDepthWrite = showHeatmap ? false : defaults.depthWrite;
+      if (
+        mat.transparent !== nextTransparent ||
+        mat.opacity !== nextOpacity ||
+        mat.depthWrite !== nextDepthWrite
+      ) {
+        mat.transparent = nextTransparent;
+        mat.opacity = nextOpacity;
+        mat.depthWrite = nextDepthWrite;
+        mat.needsUpdate = true;
+      }
+    }
+  }
+
   let activeBodyPos: Float32Array = basePos;
   if (points.length > 0) {
     const clamped = Math.max(0, Math.min(points.length - 1, cursor));
@@ -653,27 +704,30 @@ function applyDeltaFrame(
       mesh.geometry.computeVertexNormals();
       activeBodyPos = arr;
 
-      if (showHeatmap && handle.day0Pos) {
+      if (showHeatmap) {
         const cArr = colorAttr.array as Float32Array;
-        const day0 = handle.day0Pos;
         const nVerts = posAttr.count;
-        for (let v = 0; v < nVerts; v++) {
-          const idx = v * 3;
-          const dx = arr[idx] - day0[idx];
-          const dy = arr[idx + 1] - day0[idx + 1];
-          const dz = arr[idx + 2] - day0[idx + 2];
-          const signedDisp = dx * baseNorm[idx] + dy * baseNorm[idx + 1] + dz * baseNorm[idx + 2];
-          const u = Math.max(-1, Math.min(1, signedDisp / 0.02));
-          if (u < 0) {
-            const w = -u;
-            cArr[idx] = lerp(0.85, 0.06, w);
-            cArr[idx + 1] = lerp(0.78, 0.65, w);
-            cArr[idx + 2] = lerp(0.74, 0.92, w);
-          } else {
-            const w = u;
-            cArr[idx] = lerp(0.85, 0.96, w);
-            cArr[idx + 1] = lerp(0.78, 0.62, w);
-            cArr[idx + 2] = lerp(0.74, 0.04, w);
+        if (handle.day0Pos) {
+          const day0 = handle.day0Pos;
+          for (let v = 0; v < nVerts; v++) {
+            const idx = v * 3;
+            const dx = arr[idx] - day0[idx];
+            const dy = arr[idx + 1] - day0[idx + 1];
+            const dz = arr[idx + 2] - day0[idx + 2];
+            const signedDisp = dx * baseNorm[idx] + dy * baseNorm[idx + 1] + dz * baseNorm[idx + 2];
+            const rawU = Math.max(-1, Math.min(1, signedDisp / HEATMAP_RANGE_M));
+            const w = Math.pow(Math.abs(rawU), 0.75);
+            const target = rawU < 0 ? HEATMAP_LOSS : HEATMAP_GAIN;
+            cArr[idx] = lerp(HEATMAP_NEUTRAL.r, target.r, w);
+            cArr[idx + 1] = lerp(HEATMAP_NEUTRAL.g, target.g, w);
+            cArr[idx + 2] = lerp(HEATMAP_NEUTRAL.b, target.b, w);
+          }
+        } else {
+          for (let v = 0; v < nVerts; v++) {
+            const idx = v * 3;
+            cArr[idx] = HEATMAP_NEUTRAL.r;
+            cArr[idx + 1] = HEATMAP_NEUTRAL.g;
+            cArr[idx + 2] = HEATMAP_NEUTRAL.b;
           }
         }
         colorAttr.needsUpdate = true;

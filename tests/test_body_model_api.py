@@ -196,3 +196,50 @@ def test_body_model_generated_schema_is_current() -> None:
         text=True,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_body_model_single_date_calibration_scales_other_dates(tmp_path: Path) -> None:
+    d_heavy = datetime(2026, 7, 25, 12, tzinfo=UTC)
+    d_anchor = datetime(2026, 9, 20, 12, tzinfo=UTC)
+    d_slim = datetime(2026, 11, 21, 12, tzinfo=UTC)
+    observations = [
+        _obs("weight.kg", 88.0, day=d_heavy),
+        _obs("height.cm", 175.0, day=d_heavy),
+        _obs("body.fat_mass.kg", 25.5, day=d_heavy),
+        _obs("body.muscle.kg", 34.5, day=d_heavy),
+        _obs("body.fat.pct", 29.0, day=d_heavy),
+        _obs("weight.kg", 78.0, day=d_anchor),
+        _obs("height.cm", 175.0, day=d_anchor),
+        _obs("body.fat_mass.kg", 15.6, day=d_anchor),
+        _obs("body.muscle.kg", 35.0, day=d_anchor),
+        _obs("body.fat.pct", 20.0, day=d_anchor),
+        _obs("weight.kg", 74.0, day=d_slim),
+        _obs("height.cm", 175.0, day=d_slim),
+        _obs("body.fat_mass.kg", 11.8, day=d_slim),
+        _obs("body.muscle.kg", 35.5, day=d_slim),
+        _obs("body.fat.pct", 16.0, day=d_slim),
+    ]
+    query = (
+        "/v1/analytics/body-model?window_days=365&as_of=2026-12-01"
+        "&calibration_date=2026-09-20&waist_cm=85&hip_cm=98&chest_cm=102"
+    )
+    with app_context(tmp_path, observations) as client:
+        res = client.get(query)
+        assert res.status_code == 200, res.text
+        pts = {p["date"]: p for p in res.json()["points"]}
+
+    anchor = pts["2026-09-20"]
+    heavy = pts["2026-07-25"]
+    slim = pts["2026-11-21"]
+    assert anchor["inputs"]["waist_cm"] == 85.0
+    assert anchor["inputs"]["hip_cm"] == 98.0
+    assert anchor["inputs"]["chest_cm"] == 102.0
+    assert "waist_cm" not in anchor["estimated"]
+
+    assert heavy["inputs"]["waist_cm"] > 90.0
+    assert heavy["inputs"]["hip_cm"] > 101.0
+    assert heavy["inputs"]["chest_cm"] > 105.0
+    assert {"waist_cm", "hip_cm", "chest_cm"}.issubset(set(heavy["estimated"]))
+
+    assert slim["inputs"]["waist_cm"] < 85.0
+    assert slim["inputs"]["hip_cm"] < 98.0

@@ -20,11 +20,11 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any, Literal, get_args
 from urllib.parse import urlparse
 
 from vitalis.references import ALLOWED_EDUCATIONAL_DOMAINS
+from vitalis.runtime_paths import bundle_root
 
 RefusalCategory = Literal[
     "diagnosis",
@@ -36,7 +36,7 @@ RefusalCategory = Literal[
 ]
 REFUSAL_CATEGORIES: tuple[RefusalCategory, ...] = get_args(RefusalCategory)
 
-_RULES_PATH = Path(__file__).resolve().parents[3] / "data" / "compliance-rules.json"
+_RULES_PATH = bundle_root() / "data" / "compliance-rules.json"
 
 
 def _load_rules() -> dict[str, Any]:

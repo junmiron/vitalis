@@ -15,7 +15,7 @@ from .deltas import (
     verify_vertex_alignment,
     write_minimal_glb,
 )
-from .measurements import measure_body_yup
+from .measurements import extract_boundary_loops, measure_body_yup
 
 # Active macro/regional basis exposed to the TRF inverse solver on Studio topology.
 _PARAM_DEFS: tuple[tuple[str, float, float, float, str], ...] = (
@@ -38,11 +38,14 @@ class StudioMorphAdapter:
 
     def __init__(self, assets_dir: Path) -> None:
         self.assets_dir = Path(assets_dir)
-        self._cache: dict[str, tuple[np.ndarray, np.ndarray, dict[str, np.ndarray]]] = {}
+        self._cache: dict[
+            str,
+            tuple[np.ndarray, np.ndarray, dict[str, np.ndarray], tuple[np.ndarray, ...]],
+        ] = {}
 
     def _load_presentation(
         self, presentation: str
-    ) -> tuple[np.ndarray, np.ndarray, dict[str, np.ndarray]]:
+    ) -> tuple[np.ndarray, np.ndarray, dict[str, np.ndarray], tuple[np.ndarray, ...]]:
         if presentation in self._cache:
             return self._cache[presentation]
         studio_path = self.assets_dir / f"body-studio-{presentation}.glb"
@@ -53,7 +56,8 @@ class StudioMorphAdapter:
         verts, faces, morphs = read_glb_mesh(target_path, mesh_name="body")
         verts = verts.astype(np.float64)
         verts[:, 1] -= verts[:, 1].min()
-        self._cache[presentation] = (verts, faces, morphs)
+        loops = extract_boundary_loops(faces)
+        self._cache[presentation] = (verts, faces, morphs, loops)
         return self._cache[presentation]
 
     def param_specs(self, presentation: str) -> list[ParamSpec]:
@@ -63,7 +67,7 @@ class StudioMorphAdapter:
         ]
 
     def prior_mean_and_cov(self, targets: PhysicalTargets) -> tuple[np.ndarray, np.ndarray]:
-        base_verts, _, _ = self._load_presentation(targets.presentation_selected)
+        base_verts, _, _, _ = self._load_presentation(targets.presentation_selected)
         base_h_cm = max(100.0, float(base_verts[:, 1].max() - base_verts[:, 1].min()) * 100.0)
         h_scale = max(0.80, min(1.20, targets.height_cm.value / base_h_cm))
         is_fem = targets.presentation_selected == "feminine"
@@ -98,7 +102,7 @@ class StudioMorphAdapter:
         return mu, cov
 
     def generate(self, theta: np.ndarray, presentation: str) -> MeshData:
-        base_verts, faces, morphs = self._load_presentation(presentation)
+        base_verts, faces, morphs, _ = self._load_presentation(presentation)
         h_scale, fg, ft, fl, mg, ml, wt, ht = [float(x) for x in theta]
 
         weights: dict[str, float] = {
@@ -125,11 +129,12 @@ class StudioMorphAdapter:
         verts[:, 1] -= verts[:, 1].min()
         return MeshData(vertices=verts.astype(np.float32), faces=faces)
 
-    def measure(self, mesh: MeshData) -> dict[str, float]:
-        return measure_body_yup(mesh.vertices, mesh.faces)
+    def measure(self, mesh: MeshData, *, keys: set[str] | None = None) -> dict[str, float]:
+        loops = next((entry[3] for entry in self._cache.values() if entry[1] is mesh.faces), None)
+        return measure_body_yup(mesh.vertices, mesh.faces, only_keys=keys, boundary_loops=loops)
 
     def export_base_glb(self, presentation: str, out_path: Path) -> BaseMeshManifest:
-        base_verts, faces, _ = self._load_presentation(presentation)
+        base_verts, faces, _, _ = self._load_presentation(presentation)
         normals = compute_smooth_normals(base_verts, faces)
         write_minimal_glb(base_verts, faces, out_path, normals=normals, mesh_name="body")
         reloaded_v, _, _ = read_glb_mesh(out_path, mesh_name="body")

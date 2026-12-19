@@ -15,9 +15,13 @@ from typing import Any
 import duckdb
 import pandas as pd
 
+from vitalis.runtime_paths import bundle_root
+
 from .catalog import Catalog
 
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
+if not SCHEMA_PATH.is_file():
+    SCHEMA_PATH = bundle_root() / "vitalis" / "canonical" / "schema.sql"
 
 SOURCE_PRECEDENCE: dict[str, int] = {
     "lab_pdf": 10,

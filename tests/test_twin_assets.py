@@ -50,8 +50,9 @@ def _body(path: Path) -> dict:
     return _body_from_gltf(_gltf(path))
 
 
-def _target_array(gltf: dict, binary: bytes, target: dict | int, base: np.ndarray) -> np.ndarray:
-    index = target["POSITION"] if isinstance(target, dict) else target
+def _target_array(gltf: dict, binary: bytes, target: dict, base: np.ndarray) -> np.ndarray:
+    assert isinstance(target, dict), f"glTF 2.0 target must be dict, got {type(target)}"
+    index = target["POSITION"]
     values = _read_accessor(gltf, binary, index)
     return values - base if np.abs(values).max() > 1.0 else values
 
@@ -61,18 +62,29 @@ def _read_accessor(gltf: dict, binary: bytes, index: int) -> np.ndarray:
 
 
 def test_all_assets_exist_with_matching_morphs() -> None:
+    from vitalis.twin.deltas import read_glb_mesh
+
     expected = list(ALL_MORPH_NAMES)
     for name in VARIANTS:
         path = ASSETS / name
         assert path.is_file(), name
+        gltf = _gltf(path)
         targeted = [
             mesh
-            for mesh in _meshes(path)
+            for mesh in gltf["meshes"]
             if len(mesh["primitives"][0].get("targets", [])) == len(expected)
         ]
         assert targeted, name
         for mesh in targeted:
             assert mesh.get("extras", {}).get("targetNames") == expected, name
+            for target in mesh["primitives"][0]["targets"]:
+                assert isinstance(target, dict) and "POSITION" in target, (name, target)
+                acc = gltf["accessors"][target["POSITION"]]
+                assert "min" in acc and "max" in acc, (name, target)
+        if name in STUDY:
+            _, _, morphs = read_glb_mesh(path, mesh_name="body")
+            assert list(morphs.keys()) == expected, name
+            assert all(float(np.abs(delta).max()) > 0.0 for delta in morphs.values()), name
 
 
 def test_body_assets_have_no_hair_and_study_has_no_clothes() -> None:

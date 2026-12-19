@@ -2,12 +2,12 @@
   "schema_version": 1,
   "fixture": false,
   "reference": {
-    "height_cm": 176.8,
-    "weight_kg": 54.9,
-    "fat_mass_kg": 8.2,
-    "lean_mass_kg": 46.7,
-    "muscle_kg": 33.2,
-    "waist_cm": 86.988
+    "height_cm": 164.42,
+    "weight_kg": 54.0,
+    "fat_mass_kg": 13.0,
+    "lean_mass_kg": 41.0,
+    "muscle_kg": 21.5,
+    "waist_cm": 70.26
   },
   "fat_fractions": {
     "fat_abdomen": 0.25,
@@ -25,91 +25,91 @@
     "muscle_thigh_l": 0.2,
     "muscle_thigh_r": 0.1
   },
-  "waist_per_unit": -4.3192,
-  "waist_ring_height_fraction": 0.63,
+  "waist_per_unit": -4.7929,
+  "waist_ring_height_fraction": 0.62,
   "shape_keys": [
     {
       "name": "fat_global",
       "region": "head",
       "tissue": "fat",
-      "kg_per_unit": 23.1361,
+      "kg_per_unit": 14.0,
       "waist_cm_per_unit": 0.0
     },
     {
       "name": "fat_abdomen",
       "region": "torso_waist",
       "tissue": "fat",
-      "kg_per_unit": 0.2726,
-      "waist_cm_per_unit": 13.3562
+      "kg_per_unit": 3.2,
+      "waist_cm_per_unit": 15.6708
     },
     {
       "name": "fat_trunk",
       "region": "torso_chest",
       "tissue": "fat",
-      "kg_per_unit": 24.8834,
-      "waist_cm_per_unit": 4.9701
+      "kg_per_unit": 6.0,
+      "waist_cm_per_unit": 3.8013
     },
     {
       "name": "fat_arm_l",
       "region": "arm_l",
       "tissue": "fat",
-      "kg_per_unit": 0.6106,
+      "kg_per_unit": 1.2,
       "waist_cm_per_unit": 0.0
     },
     {
       "name": "fat_arm_r",
       "region": "arm_r",
       "tissue": "fat",
-      "kg_per_unit": 0.6106,
+      "kg_per_unit": 1.2,
       "waist_cm_per_unit": 0.0
     },
     {
       "name": "fat_thigh_l",
       "region": "thigh_l",
       "tissue": "fat",
-      "kg_per_unit": 1.8051,
+      "kg_per_unit": 2.0,
       "waist_cm_per_unit": 0.0
     },
     {
       "name": "fat_thigh_r",
       "region": "thigh_r",
       "tissue": "fat",
-      "kg_per_unit": 1.8051,
+      "kg_per_unit": 2.0,
       "waist_cm_per_unit": 0.0
     },
     {
       "name": "muscle_global",
       "region": "torso_waist",
       "tissue": "muscle",
-      "kg_per_unit": 1.995,
-      "waist_cm_per_unit": 0.9425
+      "kg_per_unit": 4.0,
+      "waist_cm_per_unit": 0.7196
     },
     {
       "name": "muscle_arm_l",
       "region": "arm_l",
       "tissue": "muscle",
-      "kg_per_unit": 0.1,
+      "kg_per_unit": 1.4,
       "waist_cm_per_unit": 0.0
     },
     {
       "name": "muscle_arm_r",
       "region": "arm_r",
       "tissue": "muscle",
-      "kg_per_unit": 0.1,
+      "kg_per_unit": 1.4,
       "waist_cm_per_unit": 0.0
     },
     {
       "name": "muscle_thigh_l",
       "region": "thigh_l",
       "tissue": "muscle",
-      "kg_per_unit": 0.5,
+      "kg_per_unit": 2.0,
       "waist_cm_per_unit": 0.0
     },
     {
       "name": "muscle_thigh_r",
       "region": "thigh_r",
       "tissue": "muscle",
-      "kg_per_unit": 0.5,
+      "kg_per_unit": 2.0,
       "waist_cm_per_unit": 0.0
     },
     {
@@ -117,14 +117,14 @@
       "region": "waist",
       "tissue": "shape",
       "kg_per_unit": 0.0,
-      "waist_cm_per_unit": -4.3192
+      "waist_cm_per_unit": -4.7929
     },
     {
       "name": "hip_taper",
       "region": "hip",
       "tissue": "shape",
       "kg_per_unit": 0.0,
-      "waist_cm_per_unit": 0.0
+      "waist_cm_per_unit": -1.4331
     }
   ]
 }

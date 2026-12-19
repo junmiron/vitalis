@@ -60,7 +60,9 @@ from .twin_estimator import (
     estimate_body_states,
     lee_smm_kg,
     predicted_gas_volume_l,
+    propagate_calibrated_circumferences,
     rfm_body_fat_pct,
+    select_calibration_anchor_index,
     target_body_volume_l,
 )
 from .twin_state import (
@@ -128,11 +130,13 @@ __all__ = [
     "mahalanobis_scores",
     "narrative_input",
     "predicted_gas_volume_l",
+    "propagate_calibrated_circumferences",
     "rfm_body_fat_pct",
     "run_analysis",
     "screen_matrix",
     "screen_pair",
     "segment_comparisons",
+    "select_calibration_anchor_index",
     "solve_morphs",
     "target_body_volume_l",
     "weekday_profile",

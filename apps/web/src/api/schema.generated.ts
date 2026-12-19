@@ -484,6 +484,7 @@ export interface TwinSolveRequest {
   waist_cm?: number | null;
   hip_cm?: number | null;
   chest_cm?: number | null;
+  calibration_date?: string | null;
   idempotency_key?: string | null;
 }
 

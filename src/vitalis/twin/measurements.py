@@ -7,8 +7,8 @@ from collections import defaultdict
 import numpy as np
 
 SLICE_BANDS: dict[str, float] = {
-    "hip": 0.52,
-    "waist": 0.58,
+    "hip": 0.50,
+    "waist": 0.62,
     "chest": 0.72,
 }
 
@@ -204,11 +204,8 @@ def measure_limb_circumference(
     return hull_perimeter_2d(pts_2d) * 100.0
 
 
-def close_open_boundary_loops(
-    vertices: np.ndarray, faces: np.ndarray
-) -> tuple[np.ndarray, np.ndarray]:
-    """Close open mesh boundary loops (e.g., eye/mouth sockets) via centroid triangle fans."""
-    verts = np.asarray(vertices, dtype=np.float64)
+def extract_boundary_loops(faces: np.ndarray) -> tuple[np.ndarray, ...]:
+    """Extract ordered open boundary vertex rings from triangle faces."""
     tris = np.asarray(faces, dtype=np.int64)
     directed = set(map(tuple, np.concatenate([tris[:, [0, 1]], tris[:, [1, 2]], tris[:, [2, 0]]])))
     next_map: dict[int, list[int]] = defaultdict(list)
@@ -217,13 +214,10 @@ def close_open_boundary_loops(
             next_map[b].append(a)  # reverse orientation for outward cap
 
     if not next_map:
-        return verts, tris
+        return ()
 
-    extra_verts: list[np.ndarray] = []
-    extra_tris: list[tuple[int, int, int]] = []
+    loops: list[np.ndarray] = []
     visited_edges: set[tuple[int, int]] = set()
-    base_count = len(verts)
-
     for start, nbrs in list(next_map.items()):
         for nxt in nbrs:
             if (start, nxt) in visited_edges:
@@ -242,38 +236,71 @@ def close_open_boundary_loops(
                     break
                 curr, cur_next = cur_next, candidates[0]
             if len(loop) >= 4 and loop[-1] == start:
-                ring = loop[:-1]
-                center_idx = base_count + len(extra_verts)
-                extra_verts.append(verts[ring].mean(axis=0))
-                for k in range(len(ring)):
-                    a = ring[k]
-                    b = ring[(k + 1) % len(ring)]
-                    extra_tris.append((a, b, center_idx))
+                loops.append(np.asarray(loop[:-1], dtype=np.int64))
+    return tuple(loops)
 
-    if not extra_tris:
+
+def close_open_boundary_loops(
+    vertices: np.ndarray,
+    faces: np.ndarray,
+    *,
+    boundary_loops: tuple[np.ndarray, ...] | None = None,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Close open mesh boundary loops (e.g., eye/mouth sockets) via centroid triangle fans."""
+    verts = np.asarray(vertices, dtype=np.float64)
+    tris = np.asarray(faces, dtype=np.int64)
+    loops = boundary_loops if boundary_loops is not None else extract_boundary_loops(tris)
+    if not loops:
         return verts, tris
+
+    extra_verts: list[np.ndarray] = []
+    extra_tris: list[tuple[int, int, int]] = []
+    base_count = len(verts)
+    for ring in loops:
+        center_idx = base_count + len(extra_verts)
+        extra_verts.append(verts[ring].mean(axis=0))
+        n_ring = len(ring)
+        for k in range(n_ring):
+            a = int(ring[k])
+            b = int(ring[(k + 1) % n_ring])
+            extra_tris.append((a, b, center_idx))
+
     capped_verts = np.vstack([verts, np.asarray(extra_verts, dtype=np.float64)])
     capped_tris = np.vstack([tris, np.asarray(extra_tris, dtype=np.int64)])
     return capped_verts, capped_tris
 
 
 def signed_volume_l(
-    vertices: np.ndarray, faces: np.ndarray, *, close_boundaries: bool = True
+    vertices: np.ndarray,
+    faces: np.ndarray,
+    *,
+    close_boundaries: bool = True,
+    boundary_loops: tuple[np.ndarray, ...] | None = None,
 ) -> float:
     """Compute watertight volume in liters via the divergence theorem."""
-    verts, tris = (
-        close_open_boundary_loops(vertices, faces)
-        if close_boundaries
-        else (np.asarray(vertices, dtype=np.float64), np.asarray(faces, dtype=np.int64))
-    )
+    verts = np.asarray(vertices, dtype=np.float64)
+    tris = np.asarray(faces, dtype=np.int64)
     a = verts[tris[:, 0]]
     b = verts[tris[:, 1]]
     c = verts[tris[:, 2]]
-    vol_m3 = abs(float(np.einsum("ij,ij->i", a, np.cross(b, c)).sum() / 6.0))
-    return vol_m3 * 1000.0
+    vol6 = float(np.einsum("ij,ij->i", a, np.cross(b, c)).sum())
+    if close_boundaries:
+        loops = boundary_loops if boundary_loops is not None else extract_boundary_loops(tris)
+        for ring in loops:
+            ra = verts[ring]
+            center = ra.mean(axis=0)
+            rb = np.roll(ra, -1, axis=0)
+            vol6 += float(np.einsum("ij,ij->i", ra, np.cross(rb, center)).sum())
+    return abs(vol6 / 6.0) * 1000.0
 
 
-def measure_body_yup(vertices: np.ndarray, faces: np.ndarray) -> dict[str, float]:
+def measure_body_yup(
+    vertices: np.ndarray,
+    faces: np.ndarray,
+    *,
+    only_keys: set[str] | None = None,
+    boundary_loops: tuple[np.ndarray, ...] | None = None,
+) -> dict[str, float]:
     """Measure height (cm), watertight volume (L), torso girths, depth, and limb girths."""
     verts = np.asarray(vertices, dtype=np.float64)
     tris = np.asarray(faces, dtype=np.int64)
@@ -283,51 +310,61 @@ def measure_body_yup(vertices: np.ndarray, faces: np.ndarray) -> dict[str, float
 
     out: dict[str, float] = {
         "height_cm": height_m * 100.0,
-        "volume_l": signed_volume_l(verts, tris, close_boundaries=True),
+        "volume_l": signed_volume_l(
+            verts, tris, close_boundaries=True, boundary_loops=boundary_loops
+        ),
     }
 
     normal_y = np.array([0.0, 1.0, 0.0], dtype=np.float64)
     for name, frac in SLICE_BANDS.items():
+        if (
+            only_keys is not None
+            and f"{name}_cm" not in only_keys
+            and not (name == "waist" and "sagittal_depth_cm" in only_keys)
+        ):
+            continue
         y = y_min + frac * height_m
         segs = slice_mesh_plane(verts, tris, np.array([0.0, y, 0.0]), normal_y)
         torso_pts = central_torso_points(segs)
         out[f"{name}_cm"] = hull_perimeter_2d(torso_pts) * 100.0
-        if name == "waist":
+        if name == "waist" and (only_keys is None or "sagittal_depth_cm" in only_keys):
             out["sagittal_depth_cm"] = (
                 float(torso_pts[:, 1].max() - torso_pts[:, 1].min()) * 100.0
                 if len(torso_pts) >= 2
                 else 0.0
             )
 
-    # Part-masked limb circumferences (right side x < 0, left side x > 0 in Y-up)
-    thigh_mask = verts[:, 0] > 0.01
-    thigh_pts = verts[thigh_mask & (np.abs(verts[:, 1] - (y_min + 0.38 * height_m)) < 0.04)]
-    if len(thigh_pts) >= 3:
-        thigh_center = thigh_pts.mean(axis=0)
-        out["thigh_cm"] = measure_limb_circumference(
-            verts,
-            tris,
-            thigh_center,
-            np.array([0.05, 1.0, 0.0]),
-            vertex_mask=thigh_mask,
-        )
-    else:
-        out["thigh_cm"] = 0.0
+    if only_keys is None or "thigh_cm" in only_keys:
+        # Part-masked limb circumferences (right side x < 0, left side x > 0 in Y-up)
+        thigh_mask = verts[:, 0] > 0.01
+        thigh_pts = verts[thigh_mask & (np.abs(verts[:, 1] - (y_min + 0.38 * height_m)) < 0.04)]
+        if len(thigh_pts) >= 3:
+            thigh_center = thigh_pts.mean(axis=0)
+            out["thigh_cm"] = measure_limb_circumference(
+                verts,
+                tris,
+                thigh_center,
+                np.array([0.05, 1.0, 0.0]),
+                vertex_mask=thigh_mask,
+            )
+        else:
+            out["thigh_cm"] = 0.0
 
-    arm_mask = verts[:, 0] > 0.16
-    arm_pts = verts[arm_mask & (verts[:, 1] > y_min + 0.50 * height_m)]
-    if len(arm_pts) >= 3:
-        arm_center = arm_pts.mean(axis=0)
-        # Approximate A-pose upper arm axis (~45 deg downward & outward)
-        out["upper_arm_cm"] = measure_limb_circumference(
-            verts,
-            tris,
-            arm_center,
-            np.array([0.70, -0.71, 0.0]),
-            vertex_mask=arm_mask,
-        )
-    else:
-        out["upper_arm_cm"] = 0.0
+    if only_keys is None or "upper_arm_cm" in only_keys:
+        arm_mask = verts[:, 0] > 0.16
+        arm_pts = verts[arm_mask & (verts[:, 1] > y_min + 0.50 * height_m)]
+        if len(arm_pts) >= 3:
+            arm_center = arm_pts.mean(axis=0)
+            # Approximate A-pose upper arm axis (~45 deg downward & outward)
+            out["upper_arm_cm"] = measure_limb_circumference(
+                verts,
+                tris,
+                arm_center,
+                np.array([0.70, -0.71, 0.0]),
+                vertex_mask=arm_mask,
+            )
+        else:
+            out["upper_arm_cm"] = 0.0
 
     return out
 
@@ -336,6 +373,7 @@ __all__ = [
     "SLICE_BANDS",
     "central_torso_points",
     "close_open_boundary_loops",
+    "extract_boundary_loops",
     "hull_perimeter_2d",
     "measure_body_yup",
     "measure_limb_circumference",

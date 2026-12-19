@@ -7,10 +7,12 @@ from pathlib import Path
 from typing import Annotated, Any
 from urllib.parse import urlparse
 
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
+from vitalis.runtime_paths import bundle_root, default_data_dir, is_frozen
+
+REPO_ROOT = bundle_root()
 
 
 def _resolve_path(value: Path) -> Path:
@@ -20,7 +22,7 @@ def _resolve_path(value: Path) -> Path:
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="VITALIS_",
-        env_file=".env",
+        env_file=str(default_data_dir() / ".env") if is_frozen() else ".env",
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -31,7 +33,7 @@ class Settings(BaseSettings):
     lms_timeout_s: float = 120.0
 
     # Local storage & static reference files
-    data_dir: Path = Path("./var")
+    data_dir: Path = Field(default_factory=default_data_dir)
     db_path: Path | None = None
     catalog_path: Path = Path("./data/metrics-catalog.csv")
     twin_calibration_path: Path = Path("./data/twin-calibration.json")
@@ -93,7 +95,7 @@ class Settings(BaseSettings):
     def _blank_path_guard(cls, v: Any, info: Any) -> Any:
         if isinstance(v, str) and not v.strip():
             defaults = {
-                "data_dir": "./var",
+                "data_dir": default_data_dir(),
                 "catalog_path": "./data/metrics-catalog.csv",
                 "twin_calibration_path": "./data/twin-calibration.json",
                 "twin_calibration_study_path": "./data/twin-calibration-study-masculine.json",

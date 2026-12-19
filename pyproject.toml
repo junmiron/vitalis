@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "vitalis"
-version = "2.0.0"
+version = "2.1.0"
 description = "Offline personal health data integration, exploratory statistics, and optional local-LLM workbench (educational portfolio project)"
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
@@ -42,6 +42,7 @@ dev = [
 
 [project.scripts]
 vitalis-api = "vitalis.api.main:main"
+vitalis-desktop = "vitalis.desktop:main"
 vitalis-seed-demo = "vitalis.cli:seed_demo_cli"
 
 [tool.setuptools.packages.find]

@@ -16,8 +16,10 @@ from vitalis.analytics import (
     compare_periods,
     detect_change_points,
     downsample_points,
+    propagate_calibrated_circumferences,
     run_analysis,
     screen_pair,
+    select_calibration_anchor_index,
     weekday_profile,
 )
 from vitalis.canonical import SOURCE_PRECEDENCE
@@ -453,6 +455,7 @@ def get_body_model(
     hip_cm: float | None = Query(None, ge=40, le=220),
     waist_cm: float | None = Query(None, ge=40, le=220),
     chest_cm: float | None = Query(None, ge=40, le=220),
+    calibration_date: date | None = Query(None),
 ) -> BodyModelResponse:
     """Illustrative body shape from recorded composition. Deliberately allows 10-year windows."""
     state = state_of(request)
@@ -488,7 +491,7 @@ def get_body_model(
         for row in frame.itertuples(index=False)
     }
 
-    points = []
+    raw_rows: list[dict[str, object]] = []
     for day in sorted(by_day):
         row = by_day[day]
         counts: dict[str, int] = defaultdict(int)
@@ -538,19 +541,25 @@ def get_body_model(
         if fat_pct is None:
             estimated.append("body_fat_pct")
         muscle = value("body.muscle.kg")
+        lean_est = value("body.lean.kg")
+        lean_ref = (
+            lean_est if lean_est is not None and lean_est > 0 else max(10.0, weight - fat_mass)
+        )
         if muscle is None:
             skeletal_pct = value("body.skeletal_muscle.pct")
             total_muscle = value("body.total_muscle.kg")
             muscle_pct = value("body.muscle.pct")
-            lean = value("body.lean.kg")
             if skeletal_pct is not None:
                 muscle = skeletal_pct / 100.0 * weight
             elif total_muscle is not None:
-                muscle = total_muscle
+                muscle = 0.62 * total_muscle
             elif muscle_pct is not None:
                 muscle = muscle_pct / 100.0 * weight
             else:
-                muscle = 0.53 * (lean if lean is not None else weight - fat_mass)
+                muscle = 0.53 * lean_ref
+            estimated.append("muscle_kg")
+        elif muscle > 0.78 * lean_ref:
+            muscle = min(0.60 * lean_ref, 0.62 * muscle)
             estimated.append("muscle_kg")
         bmi = value("bmi")
         if bmi is None:
@@ -560,23 +569,80 @@ def get_body_model(
         if resolved_age is None and day in metabolic_age_by_day:
             resolved_age = metabolic_age_by_day[day]
             estimated.append("age_years")
+        raw_rows.append(
+            {
+                "day": day,
+                "height_cm": height,
+                "weight_kg": weight,
+                "fat_mass_kg": fat_mass,
+                "muscle_kg": muscle,
+                "bmi": bmi,
+                "body_fat_pct": body_fat,
+                "visceral_fat": value("body.visceral.fat"),
+                "imported_waist_cm": value("waist.circumference"),
+                "source_system": family,
+                "mixed_source": mixed,
+                "age_years": resolved_age,
+                "estimated": estimated,
+            }
+        )
+
+    profile_circs: dict[str, float] = {}
+    if waist_cm is not None:
+        profile_circs["waist"] = float(waist_cm)
+    if hip_cm is not None:
+        profile_circs["hip"] = float(hip_cm)
+    if chest_cm is not None:
+        profile_circs["chest"] = float(chest_cm)
+
+    anchor_idx = (
+        select_calibration_anchor_index([r["day"] for r in raw_rows], calibration_date)  # type: ignore[misc]
+        if profile_circs and raw_rows
+        else None
+    )
+
+    points = []
+    for idx, row_data in enumerate(raw_rows):
+        row_estimated = list(row_data["estimated"])  # type: ignore[arg-type]
+        if profile_circs and anchor_idx is not None:
+            anchor_row = raw_rows[anchor_idx]
+            resolved_circs, prop_keys = propagate_calibrated_circumferences(
+                profile_circs=profile_circs,
+                anchor_weight_kg=float(anchor_row["weight_kg"]),  # type: ignore[arg-type]
+                anchor_fat_kg=float(anchor_row["fat_mass_kg"]),  # type: ignore[arg-type]
+                anchor_imported_waist_cm=anchor_row["imported_waist_cm"],  # type: ignore[arg-type]
+                day_weight_kg=float(row_data["weight_kg"]),  # type: ignore[arg-type]
+                day_fat_kg=float(row_data["fat_mass_kg"]),  # type: ignore[arg-type]
+                day_height_cm=float(row_data["height_cm"]),  # type: ignore[arg-type]
+                day_imported_waist_cm=row_data["imported_waist_cm"],  # type: ignore[arg-type]
+                is_anchor=(idx == anchor_idx),
+            )
+            eff_waist = resolved_circs["waist"]
+            eff_hip = resolved_circs["hip"]
+            eff_chest = resolved_circs["chest"]
+            row_estimated.extend(prop_keys)
+        else:
+            eff_waist = row_data["imported_waist_cm"]  # type: ignore[assignment]
+            eff_hip = hip_cm
+            eff_chest = chest_cm
+
         subject = TwinInput(
-            day=day,
-            height_cm=height,
-            weight_kg=weight,
-            fat_mass_kg=fat_mass,
-            muscle_kg=muscle,
-            bmi=bmi,
-            body_fat_pct=body_fat,
-            visceral_fat=value("body.visceral.fat"),
-            waist_cm=waist_cm if waist_cm is not None else value("waist.circumference"),
-            chest_cm=chest_cm,
+            day=row_data["day"],  # type: ignore[arg-type]
+            height_cm=float(row_data["height_cm"]),  # type: ignore[arg-type]
+            weight_kg=float(row_data["weight_kg"]),  # type: ignore[arg-type]
+            fat_mass_kg=float(row_data["fat_mass_kg"]),  # type: ignore[arg-type]
+            muscle_kg=float(row_data["muscle_kg"]),  # type: ignore[arg-type]
+            bmi=float(row_data["bmi"]),  # type: ignore[arg-type]
+            body_fat_pct=float(row_data["body_fat_pct"]),  # type: ignore[arg-type]
+            visceral_fat=row_data["visceral_fat"],  # type: ignore[arg-type]
+            waist_cm=eff_waist,  # type: ignore[arg-type]
+            chest_cm=eff_chest,
             sex=sex,
-            age_years=resolved_age,
-            hip_cm=hip_cm,
-            source_system=family,
-            mixed_source=mixed,
-            estimated=tuple(dict.fromkeys(estimated)),
+            age_years=row_data["age_years"],  # type: ignore[arg-type]
+            hip_cm=eff_hip,
+            source_system=str(row_data["source_system"]),
+            mixed_source=bool(row_data["mixed_source"]),
+            estimated=tuple(dict.fromkeys(row_estimated)),
         )
         points.append(build_point(subject, calibration, state.twin_shape_regression))
 

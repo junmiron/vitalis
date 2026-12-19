@@ -11,6 +11,8 @@ export interface TwinProfile {
   sex: TwinPresentation | null;
   heightCm: number | null;
   ageYears: number | null;
+  /** Reference date (YYYY-MM-DD) for manual tape calibration measurements. */
+  calibrationDate: string | null;
   hipCm: number | null;
   /** Visual-fit overrides; never stored as health measurements. */
   waistCm: number | null;
@@ -44,6 +46,7 @@ export const DEFAULT_PROFILE: TwinProfile = {
   sex: null,
   heightCm: null,
   ageYears: null,
+  calibrationDate: null,
   hipCm: null,
   waistCm: null,
   chestCm: null,
@@ -67,6 +70,10 @@ function optionalNumber(value: unknown, min: number, max: number): number | null
     : null;
 }
 
+function optionalIsoDate(value: unknown): string | null {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
+}
+
 export function loadTwinProfile(): TwinProfile {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -84,6 +91,7 @@ export function loadTwinProfile(): TwinProfile {
       sex: storedSex !== null && storedSex !== presentation ? presentation : storedSex,
       heightCm: optionalNumber(parsed.heightCm, 80, 250),
       ageYears: optionalNumber(parsed.ageYears, 1, 120),
+      calibrationDate: optionalIsoDate(parsed.calibrationDate),
       hipCm: optionalNumber(parsed.hipCm, 40, 220),
       waistCm: optionalNumber(parsed.waistCm, 40, 220),
       chestCm: optionalNumber(parsed.chestCm, 40, 220),

@@ -101,6 +101,23 @@ Two presets, each with masculine and feminine presentations, selected via `GET /
 
 All four assets carry 14 morph targets driven by `src/vitalis/analytics/body_model.py` from recorded body-composition data; Studio garments and hair overlays carry them too. Optional local shape-profile fields (sex, height, age, hip) feed an Anny-derived regression table. Appearance, shape profile and callout settings stay in browser `localStorage`. Licenses: [`LICENSES.md`](LICENSES.md).
 
+## Windows 11 Installer
+
+Download `Vitalis-Setup-<version>-win64.exe` from GitHub Releases to install Vitalis into `C:\Program Files\Vitalis` with Start Menu and optional Desktop shortcuts:
+
+- **Automatic elevation & silent install**: Requests Windows 11 administrator elevation to install under `C:\Program Files\Vitalis` (supports `/VERYSILENT` for unattended installs).
+- **Per-user local data**: Your DuckDB database, imported files, cached Twin deltas, and logs are stored strictly in `%LOCALAPPDATA%\Vitalis` and preserved across upgrades and uninstalls.
+- **Included runtime**: Study, Studio, and Twin v2 (`StudioMorph` engine), PDF lab extraction, DuckDB analytics, and optional loopback local-LLM integration.
+- **Build locally**:
+
+```powershell
+pip install -e ".[pdf,llm]" pyinstaller pillow
+winget install --id JRSoftware.InnoSetup --exact
+python scripts/build_windows_installer.py
+```
+
+The installer and SHA-256 checksum are written to `dist/installer/Vitalis-Setup-<version>-win64.exe`.
+
 ## Development
 
 Quality gates, all of which should pass before a PR:

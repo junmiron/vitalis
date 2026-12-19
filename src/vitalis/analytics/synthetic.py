@@ -18,6 +18,7 @@ from xml.sax.saxutils import escape
 import numpy as np
 
 from vitalis.canonical import Catalog, LabObservation, Observation, load_catalog
+from vitalis.runtime_paths import bundle_root
 
 BODY_COMPOSITION_IDS = (
     "height.cm",
@@ -66,9 +67,7 @@ class SyntheticDataset:
     def observations(
         self, *, source_system: str = "synthetic", catalog: Catalog | None = None
     ) -> list[Observation]:
-        catalog = catalog or load_catalog(
-            Path(__file__).resolve().parents[3] / "data" / "metrics-catalog.csv"
-        )
+        catalog = catalog or load_catalog(bundle_root() / "data" / "metrics-catalog.csv")
         out: list[Observation] = []
         for metric_id, points in self.series.items():
             for ts, value in points:
@@ -157,46 +156,50 @@ def generate_synthetic_dataset(
     ds.series["energy.active.kcal"] = kcal_pts
 
     # Body weight & composition
-    last70 = int(n_days * 0.70)
-    w_pts, fat_pts, muscle_pts = [], [], []
+    w_pts, fat_pts, muscle_pts, progress_pts = [], [], [], []
+    denom = float(max(n_days - 1, 1))
     for i in range(n_days):
-        progress = max(0.0, (i - (n_days - last70)) / float(last70))
-        w = 83.0 - 3.6 * progress + rng.normal(0, 0.25)
-        f = 25.8 - 2.9 * progress + rng.normal(0, 0.2)
-        m = 57.2 + rng.normal(0, 0.15)
+        progress = i / denom
+        w = 86.5 - 11.0 * progress + rng.normal(0, 0.25)
+        f = 27.8 - 10.2 * progress + rng.normal(0, 0.2)
+        m = 34.5 + 1.3 * progress + rng.normal(0, 0.15)
         if keep(i):
-            w_pts.append((stamp(days[i], 7), round(float(w), 2)))
-            fat_pts.append((stamp(days[i], 7), round(float(f), 2)))
-            muscle_pts.append((stamp(days[i], 7), round(float(m), 2)))
+            ts = stamp(days[i], 7)
+            w_pts.append((ts, round(float(w), 2)))
+            fat_pts.append((ts, round(float(f), 2)))
+            muscle_pts.append((ts, round(float(m), 2)))
+            progress_pts.append(progress)
     ds.series["weight.kg"] = w_pts
     ds.series["body.fat.pct"] = fat_pts
     ds.series["body.muscle.kg"] = muscle_pts
 
     # Coherent derived body-composition series for the remaining mapped scale metrics.
     composition: dict[str, list[tuple[datetime, float]]] = {mid: [] for mid in BODY_COMPOSITION_IDS}
-    for (ts, weight), (_, fat_pct), (_, skeletal) in zip(w_pts, fat_pts, muscle_pts, strict=True):
+    for (ts, weight), (_, fat_pct), (_, skeletal), progress in zip(
+        w_pts, fat_pts, muscle_pts, progress_pts, strict=True
+    ):
         fat_mass = weight * fat_pct / 100.0
         lean = weight - fat_mass
-        water_pct = 55.0 + 0.3 * rng.normal()
+        water_pct = 52.5 + 5.5 * progress + 0.3 * rng.normal()
         water_mass = weight * water_pct / 100.0
         bone_mass = weight * 0.041
-        total_muscle = skeletal * 1.5
+        total_muscle = min(lean * 0.92, skeletal * 1.48)
         protein_mass = lean * 0.27
         values = {
             "height.cm": 175.0,
-            "waist.circumference": 82.0 + 0.4 * rng.normal(),
+            "waist.circumference": 98.5 - 14.0 * progress + 0.4 * rng.normal(),
             "bmi": weight / (1.75**2),
             "body.fat_mass.kg": fat_mass,
             "body.lean.kg": lean,
             "body.water.pct": water_pct,
             "body.water_mass.kg": water_mass,
-            "body.visceral.fat": 7.0 + 0.2 * rng.normal(),
+            "body.visceral.fat": 10.5 - 3.8 * progress + 0.2 * rng.normal(),
             "bone.mass.kg": bone_mass,
             "body.total_muscle.kg": total_muscle,
             "body.protein_mass.kg": protein_mass,
             "body.protein.pct": protein_mass / weight * 100.0,
             "body.subcutaneous_fat.pct": fat_pct * 0.8,
-            "metabolic.age.years": 36.0 + 0.2 * rng.normal(),
+            "metabolic.age.years": 39.0 - 4.0 * progress + 0.2 * rng.normal(),
             "body.muscle.pct": total_muscle / weight * 100.0,
             "body.skeletal_muscle.pct": skeletal / weight * 100.0,
             "body.bone.pct": bone_mass / weight * 100.0,
@@ -316,9 +319,7 @@ def build_synthetic_export_pack(
     output_dir: str | Path, *, n_days: int = 120, catalog: Catalog | None = None
 ) -> dict[str, Path]:
     """Write a zero-PHI synthetic export pack using catalog-derived units."""
-    catalog = catalog or load_catalog(
-        Path(__file__).resolve().parents[3] / "data" / "metrics-catalog.csv"
-    )
+    catalog = catalog or load_catalog(bundle_root() / "data" / "metrics-catalog.csv")
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
     ds = generate_synthetic_dataset(n_days=n_days, start_day=date(2026, 7, 25), seed=42)

@@ -187,6 +187,7 @@ export interface TwinShapeQuery {
   hip_cm?: number;
   waist_cm?: number;
   chest_cm?: number;
+  calibration_date?: string;
 }
 
 const nativeApi = {
@@ -266,6 +267,7 @@ const nativeApi = {
     if (shape.hip_cm !== undefined) params.set('hip_cm', String(shape.hip_cm));
     if (shape.waist_cm !== undefined) params.set('waist_cm', String(shape.waist_cm));
     if (shape.chest_cm !== undefined) params.set('chest_cm', String(shape.chest_cm));
+    if (shape.calibration_date !== undefined) params.set('calibration_date', shape.calibration_date);
     return request<TwinTimelineResponse>(`/v1/twins/timeline?${params.toString()}`, { signal });
   },
   twinsSolve: (body: TwinSolveRequest, signal?: AbortSignal) =>
@@ -292,16 +294,24 @@ const nativeApi = {
     request<Array<Record<string, unknown>>>('/v1/imports/history', { signal }),
   quarantine: (signal?: AbortSignal) =>
     request<Array<Record<string, unknown>>>('/v1/imports/quarantine', { signal }),
-  loadDemo: (reset = false, confirm?: 'DELETE ALL DATA') =>
-    request<Record<string, unknown>>(
+  loadDemo: (reset = false, confirm?: 'DELETE ALL DATA') => {
+    const idempotencyKey =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `demo-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    return request<Record<string, unknown>>(
       '/v1/imports/demo',
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'Idempotency-Key': idempotencyKey,
+        },
         body: JSON.stringify(reset ? { reset: true, confirm } : {}),
       },
       true,
-    ),
+    );
+  },
   uploadImport: (sourceId: string, file: File) => {
     const fd = new FormData();
     fd.append('file', file);

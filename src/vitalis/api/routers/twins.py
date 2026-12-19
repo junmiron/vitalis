@@ -52,6 +52,7 @@ def solve_twins(
             waist_cm=body.waist_cm,
             hip_cm=body.hip_cm,
             chest_cm=body.chest_cm,
+            calibration_date=body.calibration_date,
         )
     except (RuntimeError, FileNotFoundError) as exc:
         raise HTTPException(
@@ -77,6 +78,7 @@ def get_twin_timeline(
     waist_cm: float | None = Query(None, ge=40, le=220),
     hip_cm: float | None = Query(None, ge=40, le=220),
     chest_cm: float | None = Query(None, ge=40, le=220),
+    calibration_date: date | None = Query(None),
 ) -> TwinTimelineResponse:
     service = _twin_service_of(request)
     try:
@@ -93,6 +95,7 @@ def get_twin_timeline(
             waist_cm=waist_cm,
             hip_cm=hip_cm,
             chest_cm=chest_cm,
+            calibration_date=calibration_date,
         )
     except (RuntimeError, FileNotFoundError) as exc:
         raise HTTPException(

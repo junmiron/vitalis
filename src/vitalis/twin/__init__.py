@@ -24,12 +24,13 @@ from .measurements import (
     slice_mesh_plane,
 )
 from .service import TwinEngineService
-from .solver import SOLVER_VERSION, InverseShapeSolver, SolverResult
+from .solver import SOLVER_VERSION, CalibratedModelAdapter, InverseShapeSolver, SolverResult
 
 __all__ = [
     "AnnyModelAdapter",
     "BaseMeshManifest",
     "BarycentricAttachment",
+    "CalibratedModelAdapter",
     "InverseShapeSolver",
     "MeshData",
     "ModelAdapter",

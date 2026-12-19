@@ -109,7 +109,8 @@ def test_twins_v2_api_base_mesh_deltas_etag_and_purge(tmp_path: Path) -> None:
         assert body["engine"] == "studio_morph"
         assert len(body["points"]) == 3
         assert body["points"][0]["state"]["composition_tier"] == "C2"
-        assert body["points"][0]["state"]["geometry_tier"] == "G1"
+        assert body["points"][0]["state"]["geometry_tier"] == "G0"
+        assert body["points"][-1]["state"]["geometry_tier"] == "G1"
 
         # GET /v1/twins/timeline returns identical ETag (cache hit in DuckDB + disk)
         tl_resp = client.get(

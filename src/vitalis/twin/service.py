@@ -15,6 +15,7 @@ from vitalis.analytics.twin_estimator import (
     DailyRawMetrics,
     build_physical_targets,
     estimate_body_states,
+    select_calibration_anchor_index,
 )
 from vitalis.analytics.twin_state import BodyState
 from vitalis.canonical import SOURCE_PRECEDENCE, DuckDBStore
@@ -23,7 +24,7 @@ from .adapter import BaseMeshManifest, ModelAdapter
 from .anny_adapter import AnnyModelAdapter, anny_available
 from .deltas import encode_int16_delta, read_glb_mesh
 from .fallback_adapter import StudioMorphAdapter
-from .solver import SOLVER_VERSION, InverseShapeSolver
+from .solver import SOLVER_VERSION, CalibratedModelAdapter, InverseShapeSolver
 
 _TWIN_V2_METRICS = (
     "weight.kg",
@@ -47,12 +48,20 @@ _TWIN_V2_METRICS = (
 )
 
 
-def _downsample_indices(n: int, max_points: int) -> list[int]:
+def _downsample_indices(n: int, max_points: int, *, must_include: int | None = None) -> list[int]:
     if n <= max_points or max_points < 2:
         return list(range(n))
     keep = {0, n - 1}
     for i in range(max_points):
         keep.add(round(i * (n - 1) / (max_points - 1)))
+    if must_include is not None and 0 <= must_include < n:
+        keep.add(must_include)
+        while len(keep) > max_points:
+            removable = [idx for idx in keep if idx not in (0, n - 1, must_include)]
+            if not removable:
+                break
+            nearest = min(removable, key=lambda idx: abs(idx - must_include))
+            keep.remove(nearest)
     return sorted(keep)
 
 
@@ -220,6 +229,7 @@ class TwinEngineService:
         waist_cm: float | None = None,
         hip_cm: float | None = None,
         chest_cm: float | None = None,
+        calibration_date: date | None = None,
     ) -> dict[str, Any]:
         raw_days = self._gather_daily_metrics(as_of=as_of, window_days=window_days)
         if date_from is not None:
@@ -242,6 +252,7 @@ class TwinEngineService:
             age_years=age_years,
             height_cm_override=height_cm,
             profile_circumferences_cm=profile_circs,
+            calibration_date=calibration_date,
             use_filtered=use_filtered,
         )
         adapter = self.get_adapter(engine)
@@ -262,34 +273,63 @@ class TwinEngineService:
                 "points": [],
             }
 
-        keep_indices = _downsample_indices(len(states), max_points)
+        anchor_sel_idx: int | None = None
+        cal_sig = ""
+        if profile_circs:
+            anchor_full_idx = select_calibration_anchor_index(
+                [st.day for st in states], calibration_date
+            )
+            keep_indices = _downsample_indices(
+                len(states), max_points, must_include=anchor_full_idx
+            )
+            anchor_sel_idx = keep_indices.index(anchor_full_idx)
+        else:
+            keep_indices = _downsample_indices(len(states), max_points)
+
         selected_states: list[BodyState] = [states[i] for i in keep_indices]
+        if anchor_sel_idx is not None:
+            anchor_day = selected_states[anchor_sel_idx].day
+            cal_sig = hashlib.sha256(
+                json.dumps(
+                    {"cal_day": anchor_day.isoformat(), "circs": sorted(profile_circs.items())},
+                    sort_keys=True,
+                ).encode("utf-8")
+            ).hexdigest()[:12]
 
         existing_solutions = self.store.get_twin_solutions(
             presentation,
             model_version=adapter.version,
             solver_version=SOLVER_VERSION,
         )
-        solver = InverseShapeSolver(adapter)
+        base_solver = InverseShapeSolver(adapter)
 
         delta_dir = self.cache_dir / adapter.name / presentation / "deltas"
         delta_dir.mkdir(parents=True, exist_ok=True)
 
         state_rows: list[tuple[date, str, str, str, str, str]] = []
         solution_rows: list[tuple[Any, ...]] = []
-        point_entries: list[dict[str, Any]] = []
-
-        prev_theta: np.ndarray | None = None
-        prev_day: date | None = None
+        point_entries_by_idx: dict[int, dict[str, Any]] = {}
+        cache_hashes: list[str] = []
         specs = adapter.param_specs(presentation)
 
-        for st in selected_states:
-            i_hash = st.inputs_hash()
+        def _cache_hash(st: BodyState) -> str:
+            raw_h = st.inputs_hash()
+            if not cal_sig:
+                return raw_h
+            return hashlib.sha256(f"{raw_h}:{cal_sig}".encode()).hexdigest()[:24]
+
+        def _solve_or_load_one(
+            st: BodyState,
+            active_solver: InverseShapeSolver,
+            prev_theta: np.ndarray | None,
+            dt_days: float,
+        ) -> tuple[dict[str, Any], np.ndarray]:
+            c_hash = _cache_hash(st)
             state_rows.append(
                 (
                     st.day,
                     presentation,
-                    i_hash,
+                    st.inputs_hash(),
                     st.composition_tier,
                     st.geometry_tier,
                     json.dumps(st.to_dict(), separators=(",", ":")),
@@ -299,7 +339,7 @@ class TwinEngineService:
             delta_file_exists = (
                 cached is not None and (delta_dir / f"{cached['delta_key']}.bin").is_file()
             )
-            if cached is not None and cached["inputs_hash"] == i_hash and delta_file_exists:
+            if cached is not None and cached["inputs_hash"] == c_hash and delta_file_exists:
                 theta_dict = cached["theta"]
                 theta_vec = np.asarray([float(theta_dict[s.name]) for s in specs], dtype=np.float64)
                 achieved = cached["achieved"]
@@ -310,8 +350,7 @@ class TwinEngineService:
                 out_of_env = cached["out_of_envelope"]
             else:
                 targets = build_physical_targets(st)
-                dt_days = float((st.day - prev_day).days) if prev_day is not None else 1.0
-                res, mesh = solver.solve(targets, prev_theta=prev_theta, dt_days=dt_days)
+                res, mesh = active_solver.solve(targets, prev_theta=prev_theta, dt_days=dt_days)
                 if len(mesh.vertices) != len(base_verts):
                     raise RuntimeError(
                         f"vertex count mismatch between solved mesh ({len(mesh.vertices)}) "
@@ -319,7 +358,7 @@ class TwinEngineService:
                     )
                 raw_delta, delta_scale = encode_int16_delta(mesh.vertices, base_verts)
                 delta_key = hashlib.sha256(
-                    f"{presentation}:{adapter.version}:{SOLVER_VERSION}:{st.day.isoformat()}:{i_hash}".encode()
+                    f"{presentation}:{adapter.version}:{SOLVER_VERSION}:{st.day.isoformat()}:{c_hash}".encode()
                 ).hexdigest()[:24]
                 (delta_dir / f"{delta_key}.bin").write_bytes(raw_delta)
 
@@ -335,7 +374,7 @@ class TwinEngineService:
                         presentation,
                         adapter.version,
                         SOLVER_VERSION,
-                        i_hash,
+                        c_hash,
                         json.dumps(theta_dict, separators=(",", ":")),
                         json.dumps(achieved, separators=(",", ":")),
                         json.dumps(circ_sd, separators=(",", ":")),
@@ -346,36 +385,75 @@ class TwinEngineService:
                         out_of_env,
                     )
                 )
+                if len(solution_rows) >= 4:
+                    self.store.upsert_twin_body_states(state_rows)
+                    self.store.upsert_twin_solutions(solution_rows)
+                    state_rows.clear()
+                    solution_rows.clear()
 
-            prev_theta = theta_vec
-            prev_day = st.day
-            point_entries.append(
-                {
-                    "date": st.day,
-                    "inputs_hash": i_hash,
-                    "state": st.to_dict(),
-                    "theta": theta_dict,
-                    "achieved": achieved,
-                    "uncertainty_sd": circ_sd,
-                    "delta_key": delta_key,
-                    "delta_scale": delta_scale,
-                    "delta_bytes": delta_bytes,
-                    "out_of_envelope": out_of_env,
-                }
-            )
+            entry = {
+                "date": st.day,
+                "inputs_hash": c_hash,
+                "state": st.to_dict(),
+                "theta": theta_dict,
+                "achieved": achieved,
+                "uncertainty_sd": circ_sd,
+                "delta_key": delta_key,
+                "delta_scale": delta_scale,
+                "delta_bytes": delta_bytes,
+                "out_of_envelope": out_of_env,
+            }
+            return entry, theta_vec
 
-        self.store.upsert_twin_body_states(state_rows)
-        if solution_rows:
-            self.store.upsert_twin_solutions(solution_rows)
+        try:
+            if anchor_sel_idx is None:
+                prev_theta: np.ndarray | None = None
+                prev_day: date | None = None
+                for idx, st in enumerate(selected_states):
+                    dt_days = float((st.day - prev_day).days) if prev_day is not None else 1.0
+                    entry, theta_vec = _solve_or_load_one(st, base_solver, prev_theta, dt_days)
+                    point_entries_by_idx[idx] = entry
+                    prev_theta = theta_vec
+                    prev_day = st.day
+            else:
+                anchor_state = selected_states[anchor_sel_idx]
+                anchor_entry, anchor_theta_vec = _solve_or_load_one(
+                    anchor_state, base_solver, None, 1.0
+                )
+                point_entries_by_idx[anchor_sel_idx] = anchor_entry
+                anchor_mu, _ = adapter.prior_mean_and_cov(build_physical_targets(anchor_state))
+                cal_solver = InverseShapeSolver(
+                    CalibratedModelAdapter(adapter, anchor_theta_vec, anchor_mu, presentation)
+                )
 
-        etag_src = "|".join(
-            [
-                adapter.version,
-                SOLVER_VERSION,
-                presentation,
-                *(p["inputs_hash"] for p in point_entries),
-            ]
-        )
+                prev_fwd = anchor_theta_vec
+                prev_day_fwd = anchor_state.day
+                for idx in range(anchor_sel_idx + 1, len(selected_states)):
+                    st = selected_states[idx]
+                    dt_days = float(abs((st.day - prev_day_fwd).days))
+                    entry, theta_vec = _solve_or_load_one(st, cal_solver, prev_fwd, dt_days)
+                    point_entries_by_idx[idx] = entry
+                    prev_fwd = theta_vec
+                    prev_day_fwd = st.day
+
+                prev_bwd = anchor_theta_vec
+                prev_day_bwd = anchor_state.day
+                for idx in range(anchor_sel_idx - 1, -1, -1):
+                    st = selected_states[idx]
+                    dt_days = float(abs((st.day - prev_day_bwd).days))
+                    entry, theta_vec = _solve_or_load_one(st, cal_solver, prev_bwd, dt_days)
+                    point_entries_by_idx[idx] = entry
+                    prev_bwd = theta_vec
+                    prev_day_bwd = st.day
+        finally:
+            if state_rows:
+                self.store.upsert_twin_body_states(state_rows)
+            if solution_rows:
+                self.store.upsert_twin_solutions(solution_rows)
+
+        point_entries = [point_entries_by_idx[i] for i in range(len(selected_states))]
+        cache_hashes = [str(p["inputs_hash"]) for p in point_entries]
+        etag_src = "|".join([adapter.version, SOLVER_VERSION, presentation, *cache_hashes])
         etag = hashlib.sha256(etag_src.encode("utf-8")).hexdigest()[:24]
         return {
             "engine": adapter.name,

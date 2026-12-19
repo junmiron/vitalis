@@ -280,6 +280,70 @@ def _kalman_rts_smooth(
     return x_smooth, sds, x_filt[-1]
 
 
+def select_calibration_anchor_index(days: Sequence[date], calibration_date: date | None) -> int:
+    """Return index of the closest day to `calibration_date` (latest day when None)."""
+    if not days:
+        raise ValueError("days must be non-empty")
+    if calibration_date is None:
+        return len(days) - 1
+    return min(range(len(days)), key=lambda i: abs((days[i] - calibration_date).days))
+
+
+def propagate_calibrated_circumferences(
+    *,
+    profile_circs: dict[str, float],
+    anchor_weight_kg: float,
+    anchor_fat_kg: float,
+    anchor_imported_waist_cm: float | None,
+    day_weight_kg: float,
+    day_fat_kg: float,
+    day_height_cm: float,
+    day_imported_waist_cm: float | None,
+    is_anchor: bool,
+) -> tuple[dict[str, float | None], list[str]]:
+    """Return per-day circumferences anchored on one calibration date and scaled elsewhere."""
+    if is_anchor or not profile_circs:
+        return (
+            {
+                "waist": profile_circs.get("waist", day_imported_waist_cm),
+                "hip": profile_circs.get("hip"),
+                "chest": profile_circs.get("chest"),
+            },
+            [],
+        )
+
+    lean_0 = max(10.0, anchor_weight_kg - anchor_fat_kg)
+    lean_t = max(10.0, day_weight_kg - day_fat_kg)
+    df = day_fat_kg - anchor_fat_kg
+    dl = lean_t - lean_0
+    h_scale = max(0.75, min(1.35, (day_height_cm / 175.0) ** 1.5))
+
+    propagated: list[str] = []
+    if "waist" in profile_circs:
+        if anchor_imported_waist_cm is not None and day_imported_waist_cm is not None:
+            waist_val = profile_circs["waist"] + (day_imported_waist_cm - anchor_imported_waist_cm)
+        else:
+            waist_val = profile_circs["waist"] + (0.95 * df + 0.15 * dl) / h_scale
+        waist_out: float | None = max(40.0, min(220.0, float(waist_val)))
+        propagated.append("waist_cm")
+    else:
+        waist_out = day_imported_waist_cm
+
+    hip_out: float | None = None
+    if "hip" in profile_circs:
+        hip_val = profile_circs["hip"] + (0.58 * df + 0.22 * dl) / h_scale
+        hip_out = max(40.0, min(220.0, float(hip_val)))
+        propagated.append("hip_cm")
+
+    chest_out: float | None = None
+    if "chest" in profile_circs:
+        chest_val = profile_circs["chest"] + (0.50 * df + 0.35 * dl) / h_scale
+        chest_out = max(40.0, min(220.0, float(chest_val)))
+        propagated.append("chest_cm")
+
+    return {"waist": waist_out, "hip": hip_out, "chest": chest_out}, propagated
+
+
 def estimate_body_states(
     days: Sequence[DailyRawMetrics],
     *,
@@ -288,6 +352,7 @@ def estimate_body_states(
     age_years: float | None = None,
     height_cm_override: float | None = None,
     profile_circumferences_cm: dict[str, float] | None = None,
+    calibration_date: date | None = None,
     use_filtered: bool = True,
 ) -> list[BodyState]:
     """Estimate complete `BodyState` objects with provenance, tiers, and Kalman/RTS smoothing."""
@@ -295,21 +360,36 @@ def estimate_body_states(
         return []
 
     ordered = sorted(days, key=lambda d: d.day)
+    valid_rows = [
+        r
+        for r in ordered
+        if r.weight_kg is not None and math.isfinite(r.weight_kg) and r.weight_kg > 0
+    ]
+    if not valid_rows:
+        return []
+
     resolved_sex: Literal["masculine", "feminine"] = sex_physiology or presentation
-    profile_circs = profile_circumferences_cm or {}
+    profile_circs = {
+        k: float(v)
+        for k, v in (profile_circumferences_cm or {}).items()
+        if v is not None and math.isfinite(v) and v > 0
+    }
+    anchor_idx: int | None = None
+    anchor_imported_waist: float | None = None
+    if profile_circs:
+        anchor_idx = select_calibration_anchor_index([r.day for r in valid_rows], calibration_date)
+        anchor_imported_waist = valid_rows[anchor_idx].circumferences_cm.get("waist")
 
     # Stage 1: resolve per-day height, age, raw composition, sanity checks, and tiers
     prelim: list[dict[str, object]] = []
-    for row in ordered:
+    for idx, row in enumerate(valid_rows):
         flags: list[str] = []
         if row.mixed_source:
             flags.append("mixed_source")
         if row.outside_protocol:
             flags.append("outside_protocol")
 
-        if row.weight_kg is None or not math.isfinite(row.weight_kg) or row.weight_kg <= 0:
-            continue
-        mass_kg = float(row.weight_kg)
+        mass_kg = float(row.weight_kg)  # type: ignore[arg-type]
 
         # Height resolution (never fabricate from unrelated signals)
         if height_cm_override is not None:
@@ -328,14 +408,33 @@ def estimate_body_states(
         else:
             age_field = ProvenanceField(DEFAULT_AGE_YEARS, 10.0, "prior", "imputed")
 
-        # Circumferences (profile visual overrides take precedence over recorded tape)
+        # Circumferences: single-date profile calibration anchors Date X cleanly without overriding other dates.
         circs: dict[str, ProvenanceField] = {}
         for name, val in row.circumferences_cm.items():
             if math.isfinite(val) and val > 0:
                 circs[name] = ProvenanceField(float(val), 1.2, row.source_system, "measured")
-        for name, val in profile_circs.items():
-            if val is not None and math.isfinite(val) and val > 0:
-                circs[name] = ProvenanceField(float(val), 1.2, "profile", "measured")
+        if profile_circs and anchor_idx is not None:
+            if idx == anchor_idx:
+                for name, val in profile_circs.items():
+                    circs[name] = ProvenanceField(val, 1.2, "profile", "measured")
+            elif (
+                "waist" in profile_circs
+                and anchor_imported_waist is not None
+                and "waist" in row.circumferences_cm
+            ):
+                shifted = max(
+                    40.0,
+                    min(
+                        220.0,
+                        profile_circs["waist"]
+                        + (float(row.circumferences_cm["waist"]) - float(anchor_imported_waist)),
+                    ),
+                )
+                circs["waist"] = ProvenanceField(shifted, 1.8, row.source_system, "derived")
+        if "waist" in circs:
+            w_ratio = circs["waist"].value / height_field.value
+            if w_ratio < 0.34 or w_ratio > 0.85:
+                flags.append("circumference_implausible")
 
         bmi_val = mass_kg / ((height_field.value / 100.0) ** 2)
         athletic = compute_athletic_index(
@@ -462,6 +561,9 @@ def estimate_body_states(
         if smm_val > raw_ffm:
             flags.append("skeletal_muscle_gt_ffm")
             smm_val = 0.55 * raw_ffm
+        elif smm_val > 0.78 * raw_ffm:
+            flags.append("skeletal_muscle_looks_like_total")
+            smm_val = min(0.60 * raw_ffm, 0.62 * smm_val)
 
         visceral_field = (
             ProvenanceField(float(row.visceral_rating), 1.5, row.source_system, "device_estimate")
@@ -679,6 +781,8 @@ __all__ = [
     "estimate_body_states",
     "lee_smm_kg",
     "predicted_gas_volume_l",
+    "propagate_calibrated_circumferences",
     "rfm_body_fat_pct",
+    "select_calibration_anchor_index",
     "target_body_volume_l",
 ]

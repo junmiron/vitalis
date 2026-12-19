@@ -308,3 +308,21 @@ def test_calibration_dataclass_is_frozen() -> None:
     assert isinstance(calibration, TwinCalibration)
     with pytest.raises(FrozenInstanceError):
         calibration.waist_per_unit = 2.0  # type: ignore[misc]
+
+
+def test_studio_feminine_calibration_avoids_arm_morph_clamping() -> None:
+    studio_fem = load_twin_calibration(REPO_ROOT / "data" / "twin-calibration-studio-feminine.json")
+    typical = TwinInput(
+        day=date(2026, 8, 1),
+        height_cm=165.0,
+        weight_kg=62.0,
+        fat_mass_kg=62.0 * 0.22,
+        muscle_kg=25.5,
+        body_fat_pct=22.0,
+        waist_cm=74.0,
+        sex="feminine",
+        age_years=35.0,
+    )
+    solved = solve_morphs(typical, studio_fem, REGRESSION, presentation="feminine")
+    for name in ("muscle_arm_l", "muscle_arm_r", "fat_arm_l", "fat_arm_r"):
+        assert abs(solved.morphs[name]) < 0.99, (name, solved.morphs[name])

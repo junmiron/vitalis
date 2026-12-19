@@ -7,7 +7,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-API_VERSION = "2.0.0"
+API_VERSION = "2.1.0"
 
 
 class HealthResponse(BaseModel):
@@ -443,6 +443,7 @@ class TwinSolveRequest(BaseModel):
     waist_cm: float | None = Field(default=None, ge=40, le=220)
     hip_cm: float | None = Field(default=None, ge=40, le=220)
     chest_cm: float | None = Field(default=None, ge=40, le=220)
+    calibration_date: date | None = None
     idempotency_key: str | None = Field(default=None, max_length=128)
 
 

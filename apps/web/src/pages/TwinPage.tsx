@@ -120,6 +120,8 @@ export function TwinPage() {
   const effectivePreset: TwinPreset = profile.preset;
   const presentation = resolvedPresentation(profile);
   const [showProfile, setShowProfile] = useState(false);
+  const [profileDismissed, setProfileDismissed] = useState(false);
+  const [draftProfile, setDraftProfile] = useState(() => loadTwinProfile());
   const [range, setRange] = useState<RangeKey>('all');
   const [index, setIndex] = useState(0);
   const [v2Cursor, setV2Cursor] = useState(0);
@@ -139,7 +141,7 @@ export function TwinPage() {
         api.twinsTimeline(
           presentation,
           3650,
-          200,
+          24,
           {
             height_cm: profile.heightCm ?? undefined,
             sex: profile.sex ?? presentation,
@@ -147,6 +149,7 @@ export function TwinPage() {
             hip_cm: profile.hipCm ?? undefined,
             waist_cm: profile.waistCm ?? undefined,
             chest_cm: profile.chestCm ?? undefined,
+            calibration_date: profile.calibrationDate ?? undefined,
             use_filtered: useFiltered,
           },
           ctrl.signal,
@@ -180,6 +183,7 @@ export function TwinPage() {
           hip_cm: profile.hipCm ?? undefined,
           waist_cm: profile.waistCm ?? undefined,
           chest_cm: profile.chestCm ?? undefined,
+          calibration_date: profile.calibrationDate ?? undefined,
         },
         ctrl.signal,
       ),
@@ -207,6 +211,7 @@ export function TwinPage() {
     profile.sex,
     profile.heightCm,
     profile.ageYears,
+    profile.calibrationDate,
     profile.hipCm,
     profile.waistCm,
     profile.chestCm,
@@ -217,6 +222,13 @@ export function TwinPage() {
   ]);
 
   useEffect(() => saveTwinProfile(profile), [profile]);
+
+  const drawerOpen = (profile.sex === null && !profileDismissed) || showProfile;
+  useEffect(() => {
+    if (!drawerOpen) {
+      setDraftProfile(profile);
+    }
+  }, [drawerOpen, profile]);
 
   const v2Points = useMemo<TwinDeltaPointOut[]>(() => {
     const rows = v2Response?.points ?? [];
@@ -276,13 +288,7 @@ export function TwinPage() {
   const activeV2Point = effectivePreset === 'v2' ? matchedV2Points[safeIndex] : undefined;
   const point = points[safeIndex];
   const estimated = point?.estimated ?? [];
-  const missingProfile =
-    profile.sex === null ||
-    profile.hipCm === null ||
-    profile.waistCm === null ||
-    profile.chestCm === null ||
-    (!profile.heightCm && estimated.includes('height_cm')) ||
-    (!profile.ageYears && estimated.includes('age_years'));
+  const needsSexPrompt = profile.sex === null && !profileDismissed;
 
   const updateProfile = (changes: Partial<typeof profile>) =>
     setProfile((current) => ({ ...current, ...changes }));
@@ -344,6 +350,7 @@ export function TwinPage() {
               eyeColor={profile.eyes}
               autoRotate={profile.autoRotate}
               showHeatmap={showHeatmap}
+              heatmapBaselineHint={t('twinHeatmapBaseline')}
               cameraPreset={cameraPreset}
               ariaLabel={t('twinSceneAlt')}
               fallbackLabel={t('twinFallback')}
@@ -417,7 +424,14 @@ export function TwinPage() {
                 <input
                   type="checkbox"
                   checked={showHeatmap}
-                  onChange={(event) => setShowHeatmap(event.target.checked)}
+                  onChange={(event) => {
+                    const checked = event.target.checked;
+                    setShowHeatmap(checked);
+                    if (checked && clampedV2Cursor < 0.05 && matchedV2Points.length > 1) {
+                      setPlaying(false);
+                      setV2Cursor(matchedV2Points.length - 1);
+                    }
+                  }}
                 />
                 {t('twinHeatmap')}
               </label>
@@ -511,76 +525,201 @@ export function TwinPage() {
             </div>
           )}
 
-          {!demoMode && (missingProfile || showProfile) && (
-            <div className="space-y-2 rounded-md border border-amber-500/40 bg-amber-950/30 p-2">
+          {!demoMode && (needsSexPrompt || showProfile) && (
+            <div className="space-y-3 rounded-md border border-amber-500/40 bg-amber-950/30 p-2.5">
               <p className="text-xs uppercase tracking-wide text-amber-200">{t('twinShapeProfile')}</p>
               <p className="text-xs text-slate-300">{t('twinShapeHint')}</p>
-              <div>
-                <p className="text-xs text-slate-400">{t('twinShapeSex')}</p>
-                <div className="mt-1 flex gap-2">
-                  {(['masculine', 'feminine'] as TwinPresentation[]).map((option) => (
-                    <button
-                      key={option}
-                      type="button"
-                      onClick={() => updateProfile({ sex: option, presentation: option })}
-                      aria-pressed={profile.sex === option}
-                      className={`rounded-md border px-2 py-1 text-xs ${
-                        profile.sex === option
-                          ? 'border-sky-400/60 bg-sky-500/15 text-sky-200'
-                          : 'border-slate-700 text-slate-400'
-                      }`}
-                    >
-                      {t(option === 'masculine' ? 'twinMasculine' : 'twinFeminine')}
-                    </button>
-                  ))}
+
+              <div className="space-y-2 border-t border-amber-500/20 pt-2">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-300">
+                  {t('twinShapeTraitsHeading')}
+                </p>
+                <div>
+                  <p className="text-xs text-slate-400">{t('twinShapeSex')}</p>
+                  <div className="mt-1 flex gap-2">
+                    {(['masculine', 'feminine'] as TwinPresentation[]).map((option) => (
+                      <button
+                        key={option}
+                        type="button"
+                        onClick={() => {
+                          updateProfile({ sex: option, presentation: option });
+                          setDraftProfile((cur) => ({ ...cur, sex: option, presentation: option }));
+                        }}
+                        aria-pressed={profile.sex === option}
+                        className={`rounded-md border px-2 py-1 text-xs ${
+                          profile.sex === option
+                            ? 'border-sky-400/60 bg-sky-500/15 text-sky-200'
+                            : 'border-slate-700 text-slate-400'
+                        }`}
+                      >
+                        {t(option === 'masculine' ? 'twinMasculine' : 'twinFeminine')}
+                      </button>
+                    ))}
+                  </div>
                 </div>
+                {(
+                  [
+                    ['twinShapeHeight', 'heightCm', 80, 250],
+                    ['twinShapeAge', 'ageYears', 1, 120],
+                  ] as const
+                ).map(([labelKey, field, min, max]) => (
+                  <label key={field} className="block text-xs text-slate-300">
+                    {t(labelKey)}
+                    <input
+                      type="number"
+                      min={min}
+                      max={max}
+                      value={draftProfile[field] ?? ''}
+                      onChange={(event) => {
+                        const raw = event.target.value.trim();
+                        const value = Number(raw);
+                        setDraftProfile((cur) => ({
+                          ...cur,
+                          [field]: raw !== '' && Number.isFinite(value) && value >= min && value <= max ? value : null,
+                        }));
+                      }}
+                      className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 text-sm text-white"
+                    />
+                  </label>
+                ))}
               </div>
-              {(
-                [
-                  ['twinShapeHeight', 'heightCm', 80, 250],
-                  ['twinShapeAge', 'ageYears', 1, 120],
-                  ['twinShapeWaist', 'waistCm', 40, 220],
-                  ['twinShapeHip', 'hipCm', 40, 220],
-                  ['twinShapeChest', 'chestCm', 40, 220],
-                ] as const
-              ).map(([labelKey, field, min, max]) => (
-                <label key={field} className="block text-xs text-slate-300">
-                  {t(labelKey)}
-                  <input
-                    type="number"
-                    min={min}
-                    max={max}
-                    value={profile[field] ?? ''}
-                    onChange={(event) => {
-                      const value = Number(event.target.value);
-                      updateProfile({
-                        [field]: Number.isFinite(value) && value >= min && value <= max ? value : null,
-                      });
-                    }}
-                    className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 text-sm text-white"
-                  />
-                </label>
-              ))}
+
+              <div className="space-y-2 border-t border-amber-500/20 pt-2">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-sky-200">
+                  {t('twinShapeCalibrationHeading')}
+                </p>
+                <p className="text-[11px] text-slate-400">{t('twinShapeCalibrationHint')}</p>
+                <div>
+                  <label className="block text-xs text-slate-300">
+                    {t('twinShapeCalibrationDate')}
+                    <input
+                      type="date"
+                      value={draftProfile.calibrationDate ?? ''}
+                      onChange={(event) => {
+                        const val = event.target.value.trim();
+                        setDraftProfile((cur) => ({
+                          ...cur,
+                          calibrationDate: /^\d{4}-\d{2}-\d{2}$/.test(val) ? val : null,
+                        }));
+                      }}
+                      className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-white"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDraftProfile((cur) => ({ ...cur, calibrationDate: point.date }))
+                    }
+                    className="mt-1 text-[11px] text-sky-300 underline"
+                  >
+                    {t('twinShapeUseSliderDate')} ({point.date})
+                  </button>
+                </div>
+                {(
+                  [
+                    ['twinShapeWaist', 'waistCm', 50, 220],
+                    ['twinShapeHip', 'hipCm', 50, 220],
+                    ['twinShapeChest', 'chestCm', 50, 220],
+                  ] as const
+                ).map(([labelKey, field, min, max]) => (
+                  <label key={field} className="block text-xs text-slate-300">
+                    {t(labelKey)}
+                    <input
+                      type="number"
+                      min={min}
+                      max={max}
+                      value={draftProfile[field] ?? ''}
+                      onChange={(event) => {
+                        const raw = event.target.value.trim();
+                        const value = Number(raw);
+                        const parsed =
+                          raw !== '' && Number.isFinite(value) && value >= min && value <= max ? value : null;
+                        setDraftProfile((cur) => ({
+                          ...cur,
+                          [field]: parsed,
+                          calibrationDate: parsed !== null ? (cur.calibrationDate ?? point.date) : cur.calibrationDate,
+                        }));
+                      }}
+                      className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-2 py-1 text-sm text-white"
+                    />
+                  </label>
+                ))}
+              </div>
+
               {estimated.includes('age_years') && (
                 <p className="text-xs text-amber-200">{t('twinShapeMetabolic')}</p>
               )}
-              <button
-                type="button"
-                onClick={() => setShowProfile(false)}
-                className="rounded-md border border-slate-700 px-2 py-1 text-xs text-slate-300"
-              >
-                {t('twinShapeDone')}
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const hasAnyTape =
+                      draftProfile.waistCm !== null ||
+                      draftProfile.hipCm !== null ||
+                      draftProfile.chestCm !== null;
+                    updateProfile({
+                      heightCm: draftProfile.heightCm,
+                      ageYears: draftProfile.ageYears,
+                      calibrationDate: hasAnyTape ? (draftProfile.calibrationDate ?? point.date) : null,
+                      waistCm: draftProfile.waistCm,
+                      hipCm: draftProfile.hipCm,
+                      chestCm: draftProfile.chestCm,
+                    });
+                    setShowProfile(false);
+                    setProfileDismissed(true);
+                  }}
+                  className="rounded-md border border-sky-400/50 bg-sky-500/15 px-2 py-1 text-xs text-sky-200 hover:bg-sky-500/25"
+                >
+                  {t('twinShapeApply')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const cleared = {
+                      heightCm: null,
+                      ageYears: null,
+                      calibrationDate: null,
+                      waistCm: null,
+                      hipCm: null,
+                      chestCm: null,
+                    };
+                    setDraftProfile((cur) => ({ ...cur, ...cleared }));
+                    updateProfile(cleared);
+                    setShowProfile(false);
+                    setProfileDismissed(true);
+                  }}
+                  className="rounded-md border border-amber-500/40 px-2 py-1 text-xs text-amber-200 hover:bg-amber-500/10"
+                >
+                  {t('twinShapeClear')}
+                </button>
+              </div>
             </div>
           )}
-          {!demoMode && !missingProfile && !showProfile && (
-            <button
-              type="button"
-              onClick={() => setShowProfile(true)}
-              className="text-xs text-sky-300 underline"
-            >
-              {t('twinShapeEdit')}
-            </button>
+          {!demoMode && !needsSexPrompt && !showProfile && (
+            <div className="space-y-1.5">
+              {(profile.waistCm !== null || profile.hipCm !== null || profile.chestCm !== null) && (
+                <p className="rounded border border-sky-500/40 bg-sky-950/30 px-2 py-1 text-[11px] text-sky-200">
+                  {t('twinShapeCalibratedOn')} ({profile.calibrationDate ?? points[points.length - 1]?.date ?? ''}):{' '}
+                  {[
+                    profile.waistCm !== null ? `${t('twinWaist')} ${profile.waistCm} cm` : null,
+                    profile.hipCm !== null ? `Hip ${profile.hipCm} cm` : null,
+                    profile.chestCm !== null ? `Chest ${profile.chestCm} cm` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setDraftProfile(profile);
+                  setShowProfile(true);
+                }}
+                className="text-xs text-sky-300 underline"
+              >
+                {t('twinShapeEdit')}
+              </button>
+            </div>
           )}
 
           <fieldset>
